@@ -1,14 +1,10 @@
 # Design considerations (read before planning new work or experiments)
 
-**Not loaded every turn — pull this in at planning/design time.** Cross-project methodology;
-copy verbatim into each repo and keep it identical. `STANDING.md` holds the operational rules
-for every change; this file is how to *think* when deciding what to build and how you'll know
-it worked. Domain-agnostic — applies to ML, home automation, network plumbing, anything. The
-*why* is attached to each point on purpose, because "record the reasoning, not just the rule"
-is itself one of the lessons.
-
-> Wiring: reference this file from `CLAUDE.md` ("before planning new work or designing
-> experiments, read `DESIGN.md`") but do **not** `@import` it — keep it out of routine context.
+**Not loaded every turn — pull this in at planning/design time.** `STANDING.md` holds the
+operational rules for every change; this file is how to *think* when deciding what to build and
+how you'll know it worked. Domain-agnostic — applies to ML, home automation, network plumbing,
+anything. The *why* is attached to each point on purpose, because "record the reasoning, not
+just the rule" is itself one of the lessons.
 
 ---
 

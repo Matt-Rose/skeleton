@@ -6,8 +6,11 @@
 #   ./bootstrap.sh --sync <target-dir>   # re-copy the shared files into an existing project
 #
 # Files:
-#   STANDING.md / DESIGN.md   shared, kept verbatim across projects → --sync overwrites them
-#   CLAUDE.md / decisions.md  per-project → only ever created, never overwritten
+#   STANDING.md / DESIGN.md                              shared → --sync overwrites them
+#   CLAUDE.md / pyproject.toml / .gitignore / decisions.md  per-project → only ever created
+#
+# For a fresh dir it also runs git init, makes an initial commit, and sets origin to
+# git@github.com:<account>/<dir>.git (account read from this skeleton's own origin).
 #
 set -euo pipefail
 
@@ -17,6 +20,9 @@ sync=false
 if [[ "${1:-}" == "--sync" ]]; then sync=true; shift; fi
 dest="${1:?usage: bootstrap.sh [--sync] <target-dir>}"
 mkdir -p "$dest"
+
+name="$(basename "$dest")"   # project name (hyphenated) and...
+module="${name//-/_}"        # ...the importable package under src/
 
 # Shared files: overwrite on --sync, create-if-absent otherwise.
 for f in STANDING.md DESIGN.md; do
@@ -41,12 +47,43 @@ else
   echo "wrote: $dest/CLAUDE.md"
 fi
 
+if [[ -e "$dest/pyproject.toml" ]]; then
+  echo "skip (exists): $dest/pyproject.toml"
+else
+  sed "s/<name>/$name/g; s/<module>/$module/g" "$src/pyproject.toml.template" > "$dest/pyproject.toml"
+  echo "wrote: $dest/pyproject.toml"
+fi
+
+if [[ -e "$dest/.gitignore" ]]; then
+  echo "skip (exists): $dest/.gitignore"
+else
+  cp "$src/.gitignore" "$dest/.gitignore"
+  echo "wrote: $dest/.gitignore"
+fi
+
 if [[ -e "$dest/decisions.md" ]]; then
   echo "skip (exists): $dest/decisions.md"
 else
-  printf '# Decisions\n\nThe *why* behind non-obvious choices, debates, and knowingly-accepted\nlimitations. Keep entries append-only; record what was rejected and why.\n' > "$dest/decisions.md"
+  cp "$src/decisions.md.template" "$dest/decisions.md"
   echo "wrote: $dest/decisions.md"
 fi
 
+# Git: init + initial commit + origin remote — unless it's already a repo.
+if git -C "$dest" rev-parse --git-dir >/dev/null 2>&1; then
+  echo "skip (already a git repo): $dest"
+else
+  # Derive the GitHub account from THIS skeleton's origin — not a hardcoded username.
+  account="$(git -C "$src" remote get-url origin 2>/dev/null \
+            | sed -E 's#.*github\.com[:/]([^/]+)/.*#\1#')" || account=""
+  git -C "$dest" init -q -b main
+  [[ -n "$account" ]] && git -C "$dest" remote add origin "git@github.com:$account/$name.git"
+  git -C "$dest" add -A
+  git -C "$dest" commit -q -m "Initial commit from skeleton"
+  echo "git: init, commit, origin → git@github.com:${account:-?}/$name.git"
+fi
+
 echo
-echo "Done. Next: fill the <…> placeholders in $dest/CLAUDE.md"
+echo "Done. Next:"
+echo "  1. fill the <…> placeholders in $dest/CLAUDE.md"
+echo "  2. create the repo as ${account:-<account>}/$name on GitHub, then:"
+echo "       git -C $dest push -u origin main"

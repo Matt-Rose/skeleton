@@ -5,11 +5,14 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 
 ## The files
 
-| File                | Copied into a repo as | Lifecycle            | Loaded                                   |
-|---------------------|-----------------------|----------------------|------------------------------------------|
-| `CLAUDE.md.template`| `CLAUDE.md`           | **Per-project**      | Auto-loaded every turn                   |
-| `STANDING.md`       | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
-| `DESIGN.md`         | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning         |
+| File                     | Copied into a repo as | Lifecycle            | Loaded / role                              |
+|--------------------------|-----------------------|----------------------|--------------------------------------------|
+| `CLAUDE.md.template`     | `CLAUDE.md`           | **Per-project**      | Auto-loaded every turn                      |
+| `STANDING.md`            | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
+| `DESIGN.md`              | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning            |
+| `pyproject.toml.template`| `pyproject.toml`      | **Per-project**      | Build/pixi/ruff/pyright/pytest config; `<name>`/`<module>` filled from the dir name |
+| `.gitignore`             | `.gitignore`          | **Per-project**      | Python/pixi ignores                         |
+| `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |
 
 The split mirrors how the harness loads context: only `CLAUDE.md` is auto-injected, so it
 holds the **project-specific** orientation and imports the **shared** standing rules with an
@@ -19,31 +22,44 @@ it stays out of routine-edit context and is pulled in only at planning time.
 Keeping the shared rules in their own files (rather than inlined into each `CLAUDE.md`) is what
 lets you update them once and re-propagate — see `--sync` below.
 
+**The copied files carry no skeleton provenance.** All the "where this came from / keep it in
+sync" mechanics live here in `README.md` (and in this repo's own `CLAUDE.md`), never in the
+files that land in a project — an agent working downstream shouldn't have to know the project
+had a skeleton in its past.
+
+`CLAUDE.md` (this repo's own) orients an agent *maintaining the skeleton*; `test.sh` is its
+regression test — run it after any change here.
+
 ## Usage
 
 ```bash
 # New project (never overwrites existing files):
-/Users/mat/src/skeleton/bootstrap.sh /path/to/new-project
+~/src/skeleton/bootstrap.sh /path/to/new-project
 
-# Then fill the <…> placeholders in the new CLAUDE.md.
+# Then fill the <…> placeholders in the new CLAUDE.md (and any left in pyproject.toml).
 ```
 
-`bootstrap.sh` also seeds an empty `decisions.md` (the decision log that `DESIGN.md` argues
-for) so the "record the why and the dead ends" habit is wired in from the start.
+Besides the docs, `bootstrap.sh` writes a `pyproject.toml` (with the project name derived from
+the target directory) and a `.gitignore`, seeds an empty `decisions.md` (the decision log that
+`DESIGN.md` argues for), and — for a fresh directory — runs `git init`, makes an initial
+commit, and sets `origin` to `git@github.com:<account>/<project>.git`. The `<account>` is read
+from *this* skeleton's own `origin`, so it follows whoever owns the skeleton rather than a
+hardcoded name. Create the matching repo on GitHub, then `git push -u origin main`.
 
 ## Updating the shared guidance
 
 Edit `STANDING.md` / `DESIGN.md` here, then push the change into existing projects:
 
 ```bash
-/Users/mat/src/skeleton/bootstrap.sh --sync /path/to/existing-project
+~/src/skeleton/bootstrap.sh --sync /path/to/existing-project
 ```
 
 `--sync` overwrites only the two shared files; it never touches `CLAUDE.md` or `decisions.md`.
 
 ## Gotcha
 
-The template is named `CLAUDE.md.template`, **not** `CLAUDE.md`, on purpose: a real `CLAUDE.md`
-here would be auto-loaded as a *parent-directory* `CLAUDE.md` for every project nested below,
-silently polluting all of them. It only becomes a `CLAUDE.md` once `bootstrap.sh` copies it
-into a target repo.
+The per-project starter is named `CLAUDE.md.template`, **not** `CLAUDE.md`, because it is an
+*incomplete, placeholdered* document — full of `<…>` blanks meant to be filled in a target
+repo. The real `CLAUDE.md` in this directory is a *different* file: it orients an agent working
+on the skeleton itself (it does not get copied anywhere). Keeping the two distinct is what lets
+this repo have a proper `CLAUDE.md` without the template's blanks leaking in.

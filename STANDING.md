@@ -1,11 +1,8 @@
 # Standing instructions (loaded every interaction)
 
-Cross-project rules that govern **every change**. Kept short on purpose — this sits in context
-all the time. Copy this file verbatim into each repo; keep it identical across projects so the
-guidance is consistent. Project-specific orientation (status, layout, constraints) lives in
-`CLAUDE.md`; design methodology lives in `DESIGN.md` — **read that before planning new work.**
-
-> Wiring: add a line `@STANDING.md` to the repo's `CLAUDE.md` so this is always in context.
+Rules that govern **every change** here. Project-specific orientation (status, layout,
+constraints) lives in `CLAUDE.md`; design methodology lives in `DESIGN.md` — **read that
+before planning new work.**
 
 ## Environment & tooling
 

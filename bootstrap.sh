@@ -76,14 +76,18 @@ else
   account="$(git -C "$src" remote get-url origin 2>/dev/null \
             | sed -E 's#.*github\.com[:/]([^/]+)/.*#\1#')" || account=""
   git -C "$dest" init -q -b main
-  [[ -n "$account" ]] && git -C "$dest" remote add origin "git@github.com:$account/$name.git"
+  if [[ -n "$account" ]]; then
+    git -C "$dest" remote add origin "git@github.com:$account/$name.git"
+    # Preset upstream tracking so the first push needs no -u, without contacting the remote.
+    git -C "$dest" config branch.main.remote origin
+    git -C "$dest" config branch.main.merge refs/heads/main
+  fi
   git -C "$dest" add -A
   git -C "$dest" commit -q -m "Initial commit from skeleton"
-  echo "git: init, commit, origin → git@github.com:${account:-?}/$name.git"
+  echo "git: init, commit, origin → git@github.com:${account:-?}/$name.git (upstream preset)"
 fi
 
 echo
 echo "Done. Next:"
 echo "  1. fill the <…> placeholders in $dest/CLAUDE.md"
-echo "  2. create the repo as ${account:-<account>}/$name on GitHub, then:"
-echo "       git -C $dest push -u origin main"
+echo "  2. create the repo as ${account:-<account>}/$name on GitHub, then just: git -C $dest push"

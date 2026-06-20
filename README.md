@@ -44,7 +44,8 @@ the target directory) and a `.gitignore`, seeds an empty `decisions.md` (the dec
 `DESIGN.md` argues for), and — for a fresh directory — runs `git init`, makes an initial
 commit, and sets `origin` to `git@github.com:<account>/<project>.git`. The `<account>` is read
 from *this* skeleton's own `origin`, so it follows whoever owns the skeleton rather than a
-hardcoded name. Create the matching repo on GitHub, then `git push -u origin main`.
+hardcoded name. Upstream tracking for `main` is preset too (no network needed), so once you've
+created the matching repo on GitHub the first push is just `git push` — no `-u` required.
 
 ## Updating the shared guidance
 

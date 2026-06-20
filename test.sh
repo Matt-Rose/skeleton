@@ -43,6 +43,8 @@ assert_eq     "git branch main"   "$(git -C "$dest" symbolic-ref --short HEAD)" 
 assert_eq     "one commit"        "$(git -C "$dest" rev-list --count HEAD)"     "1"
 if [[ -n "$account" ]]; then
   assert_eq "git origin" "$(git -C "$dest" remote get-url origin)" "git@github.com:$account/skeltest.git"
+  assert_eq "upstream remote" "$(git -C "$dest" config --get branch.main.remote)" "origin"
+  assert_eq "upstream merge"  "$(git -C "$dest" config --get branch.main.merge)"  "refs/heads/main"
 else
   assert_nogrep "no origin (skeleton has none)" '.' <(git -C "$dest" remote 2>/dev/null)
 fi

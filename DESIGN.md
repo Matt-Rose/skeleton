@@ -69,6 +69,11 @@ what remains — and sometimes that it isn't worth fixing.
   inert because Y, reverted"). A written-down failed experiment is an asset; a forgotten one
   gets re-run. Some of a mature project's most valuable lines are the dead ends it has already
   eliminated.
+- **A measured number lives in exactly one place** — its result doc or log — and everything
+  else references it qualitatively rather than re-transcribing the digits. Hand-copying the
+  same number into several docs is how they quietly drift out of sync; when the measurement
+  changes, only one place needs correcting, and everything that cites it is trivially still
+  right.
 
 ## 6. Know when to stop
 
@@ -77,6 +82,12 @@ is met and only marginal/un-named residual remains, rather than tuning forever. 
 genuinely large or hard-to-reverse changes as **human decision points** — pause and ask before
 a radical swing, instead of autonomously churning. Knowing the difference between "keep
 grinding" and "this is good; the next move is a different *kind* of move" is part of the craft.
+
+For a multi-session project, a periodic adversarial review and an occasional goals-first
+re-plan operationalise this section directly: a bounded audit that ends in an explicit verdict
+(so it can't just run forever), and a replanning pass that treats the plan itself as the
+hypothesis under test. If `.claude/commands/` has `review-ceremony`/`replan`/`work-order`
+templates, that's what they're for.
 
 ---
 

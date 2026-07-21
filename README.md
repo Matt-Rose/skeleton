@@ -10,9 +10,11 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `CLAUDE.md.template`     | `CLAUDE.md`           | **Per-project**      | Auto-loaded every turn                      |
 | `STANDING.md`            | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
 | `DESIGN.md`              | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning            |
+| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/work-order`, `/review-ceremony`, `/replan`) |
 | `pyproject.toml.template`| `pyproject.toml`      | **Per-project**      | Build/pixi/ruff/pyright/pytest config; `<name>`/`<module>` filled from the dir name |
 | `.gitignore`             | `.gitignore`          | **Per-project**      | Python/pixi ignores                         |
 | `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |
+| `scripts/notify_slack.py`| `scripts/notify_slack.py` | **Per-project**  | Standalone Slack-webhook notifier, for long-running jobs |
 
 The split mirrors how the harness loads context: only `CLAUDE.md` is auto-injected, so it
 holds the **project-specific** orientation and imports the **shared** standing rules with an
@@ -40,22 +42,26 @@ regression test — run it after any change here.
 ```
 
 Besides the docs, `bootstrap.sh` writes a `pyproject.toml` (with the project name derived from
-the target directory) and a `.gitignore`, seeds an empty `decisions.md` (the decision log that
-`DESIGN.md` argues for), and — for a fresh directory — runs `git init`, makes an initial
-commit, and sets `origin` to `git@github.com:<account>/<project>.git`. The `<account>` is read
-from *this* skeleton's own `origin`, so it follows whoever owns the skeleton rather than a
-hardcoded name. Upstream tracking for `main` is preset too (no network needed), so once you've
-created the matching repo on GitHub the first push is just `git push` — no `-u` required.
+the target directory), a `.gitignore`, and `scripts/notify_slack.py` (a standalone Slack
+notifier — set `SLACK_WEBHOOK_URL` to use it, unset it's an inert no-op); it seeds an empty
+`decisions.md` (the decision log that `DESIGN.md` argues for); and — for a fresh directory —
+runs `git init`, makes an initial commit, and sets `origin` to
+`git@github.com:<account>/<project>.git`. The `<account>` is read from *this* skeleton's own
+`origin`, so it follows whoever owns the skeleton rather than a hardcoded name. Upstream
+tracking for `main` is preset too (no network needed), so once you've created the matching repo
+on GitHub the first push is just `git push` — no `-u` required.
 
 ## Updating the shared guidance
 
-Edit `STANDING.md` / `DESIGN.md` here, then push the change into existing projects:
+Edit `STANDING.md` / `DESIGN.md` / `commands/*.md` here, then push the change into existing
+projects:
 
 ```bash
 ~/src/skeleton/bootstrap.sh --sync /path/to/existing-project
 ```
 
-`--sync` overwrites only the two shared files; it never touches `CLAUDE.md` or `decisions.md`.
+`--sync` overwrites only the shared docs and command templates; it never touches `CLAUDE.md`,
+`decisions.md`, or the per-project scripts.
 
 ## Gotcha
 

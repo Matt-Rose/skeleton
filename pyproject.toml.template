@@ -28,6 +28,7 @@ test = "pytest test/unit"
 test-all = "pytest"
 lint = "ruff check . && ruff format --check ."
 typecheck = "pyright"
+check = { cmd = "echo PASS", depends-on = ["lint", "typecheck", "test"] }
 
 [tool.pixi.environments]
 default = { features = ["dev"], solve-group = "default" }

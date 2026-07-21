@@ -1,0 +1,40 @@
+---
+description: Reconcile the plan with reality - a goals-first re-planning ceremony
+argument-hint: "[optional trigger, e.g. 'after phase 2' or 'goals changed']"
+---
+
+RE-PLAN. (The forward-looking sibling of `/review-ceremony`: that one attacks what you believe;
+this one attacks what you intend to do next.)
+
+Trigger/context if given: $ARGUMENTS
+
+You are re-planning against the project's actual goals, not defending the existing plan. The
+plan is the hypothesis under test.
+
+If this ceremony specifies a model tier, state the model you're actually running on — read
+from the environment, never inferred — before proceeding.
+
+**Orient first:** the plan/roadmap doc and its goals section (the goals are the fixed point;
+everything else is negotiable), `decisions.md` (the full index, plus everything since the last
+re-plan), `CLAUDE.md`'s implementation status, and the most recent `/review-ceremony`
+findings — an open finding that invalidates a plan item's premise outranks the plan as
+written.
+
+**The ceremony:**
+
+1. Restate the goals in plain terms. If anything suggests the goals themselves have drifted,
+   say so and stop for confirmation before planning against drifted goals.
+2. For each planned item: what does it deliver against the goals, concretely? Has anything
+   landed since the last re-plan that changes its value, order, or scope?
+3. Look for missing work the goals need that nothing currently covers, and for zombie work
+   that survives on momentum or sunk cost rather than remaining value.
+4. Propose the amendment: concrete plan edits, queue changes (add / re-gate / retire), and the
+   next checkpoint.
+
+**Output:** the goals restatement, a per-item verdict (keep / reshape / defer / kill) with a
+one-line reason each, missing/zombie findings, and the proposed amendment as a concrete diff —
+apply only after the plan's owner confirms; this ceremony drafts, it doesn't unilaterally
+rewrite the plan.
+
+Do not review code correctness here (that's `/review-ceremony`'s job). Do not implement
+anything.

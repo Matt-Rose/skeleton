@@ -32,7 +32,9 @@ account="$(git -C "$here" remote get-url origin 2>/dev/null \
 echo "== files, substitution, git =="
 dest="$work/skeltest"
 "$boot" "$dest" >/dev/null
-for f in CLAUDE.md STANDING.md DESIGN.md decisions.md pyproject.toml .gitignore; do
+for f in CLAUDE.md STANDING.md DESIGN.md decisions.md pyproject.toml .gitignore \
+         .claude/commands/work-order.md .claude/commands/review-ceremony.md \
+         .claude/commands/replan.md scripts/notify_slack.py; do
   assert_file "created $f" "$dest/$f"
 done
 assert_grep   "pyproject name"    'name = "skeltest"'        "$dest/pyproject.toml"
@@ -60,19 +62,23 @@ before="$(hashtree "$dest")"
 out="$("$boot" "$dest" 2>&1)"
 after="$(hashtree "$dest")"
 assert_eq     "contents unchanged" "$after" "$before"
-assert_eq     "skip count 6"       "$(grep -c 'skip (exists)' <<<"$out")" "6"
+assert_eq     "skip count 10"      "$(grep -c 'skip (exists)' <<<"$out")" "10"
 assert_grep   "git guard fires"    'already a git repo' <(printf '%s' "$out")
 assert_eq     "still one commit"   "$(git -C "$dest" rev-list --count HEAD)" "1"
 
 echo "== --sync scope =="
-# Per-project files must survive --sync; only STANDING/DESIGN are refreshed.
-keep_before="$(for f in CLAUDE.md decisions.md pyproject.toml .gitignore; do shasum "$dest/$f"; done)"
+# Per-project files must survive --sync; only the shared docs/commands are refreshed.
+keep_before="$(for f in CLAUDE.md decisions.md pyproject.toml .gitignore scripts/notify_slack.py; do shasum "$dest/$f"; done)"
 printf '\nlocal edit\n' >>"$dest/STANDING.md"          # prove --sync overwrites it back
+printf '\nlocal edit\n' >>"$dest/.claude/commands/work-order.md"
 "$boot" --sync "$dest" >/dev/null
-keep_after="$(for f in CLAUDE.md decisions.md pyproject.toml .gitignore; do shasum "$dest/$f"; done)"
+keep_after="$(for f in CLAUDE.md decisions.md pyproject.toml .gitignore scripts/notify_slack.py; do shasum "$dest/$f"; done)"
 assert_eq   "per-project files untouched" "$keep_after" "$keep_before"
 assert_eq   "STANDING reset from source" \
             "$(shasum <"$dest/STANDING.md")" "$(shasum <"$here/STANDING.md")"
+assert_eq   "work-order.md reset from source" \
+            "$(shasum <"$dest/.claude/commands/work-order.md")" \
+            "$(shasum <"$here/commands/work-order.md")"
 
 echo "== provenance-free copied docs =="
 for tok in verbatim skeleton Wiring; do
@@ -81,6 +87,16 @@ for tok in verbatim skeleton Wiring; do
 done
 assert_nogrep "CLAUDE lacks 'skeleton'" "skeleton" "$dest/CLAUDE.md"
 assert_nogrep "CLAUDE lacks 'Starter'"  "Starter"  "$dest/CLAUDE.md"
+for f in .claude/commands/work-order.md .claude/commands/review-ceremony.md .claude/commands/replan.md; do
+  assert_nogrep "$f lacks 'skeleton'" "skeleton" "$dest/$f"
+done
+
+echo "== no leaked identifying info (whole tree, so new files can't slip past this) =="
+while IFS= read -r -d '' path; do
+  rel="${path#"$dest"/}"
+  assert_nogrep "$rel has no hardcoded webhook" 'hooks.slack.com' "$path"
+  assert_nogrep "$rel has no home path"         '/Users/'         "$path"
+done < <(find "$dest" -type f -not -path '*/.git/*' -print0)
 
 echo "== no home paths leak =="
 assert_nogrep "README uses ~ not \$HOME path" "/Users/" "$here/README.md"
@@ -95,6 +111,7 @@ if [[ "${SKEL_TEST_PIXI:-1}" != 0 ]] && command -v pixi >/dev/null 2>&1; then
   else
     fail "pixi install/lint/typecheck/test"
   fi
+  assert_eq "pixi run check prints PASS" "$(cd "$dest" && pixi run check | tail -n1)" "PASS"
 else
   echo "  skip (pixi unavailable or SKEL_TEST_PIXI=0)"
 fi

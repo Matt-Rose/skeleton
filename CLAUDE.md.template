@@ -27,7 +27,7 @@ choices, debates, rejected approaches, and knowingly-accepted limitations in `de
 ## Running it
 
 ```bash
-<how to install, run, and test — e.g. pixi run test>
+<how to install and run it; pixi run check is the one-shot lint+typecheck+test gate>
 ```
 
 ## Implementation status

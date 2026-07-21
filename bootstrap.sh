@@ -6,8 +6,9 @@
 #   ./bootstrap.sh --sync <target-dir>   # re-copy the shared files into an existing project
 #
 # Files:
-#   STANDING.md / DESIGN.md                              shared → --sync overwrites them
-#   CLAUDE.md / pyproject.toml / .gitignore / decisions.md  per-project → only ever created
+#   STANDING.md / DESIGN.md / .claude/commands/*.md          shared → --sync overwrites them
+#   CLAUDE.md / pyproject.toml / .gitignore / decisions.md /
+#     scripts/notify_slack.py                                per-project → only ever created
 #
 # For a fresh dir it also runs git init, makes an initial commit, and sets origin to
 # git@github.com:<account>/<dir>.git (account read from this skeleton's own origin).
@@ -25,11 +26,23 @@ name="$(basename "$dest")"   # project name (hyphenated) and...
 module="${name//-/_}"        # ...the importable package under src/
 
 # Shared files: overwrite on --sync, create-if-absent otherwise.
-for f in STANDING.md DESIGN.md; do
+# (src-relative-path:dest-relative-path — the command templates live under commands/ here but
+# land under .claude/commands/ in a target repo, so Claude Code picks them up as slash commands.)
+shared_files=(
+  "STANDING.md:STANDING.md"
+  "DESIGN.md:DESIGN.md"
+  "commands/work-order.md:.claude/commands/work-order.md"
+  "commands/review-ceremony.md:.claude/commands/review-ceremony.md"
+  "commands/replan.md:.claude/commands/replan.md"
+)
+for pair in "${shared_files[@]}"; do
+  s="${pair%%:*}"
+  f="${pair##*:}"
+  mkdir -p "$(dirname "$dest/$f")"
   if [[ -e "$dest/$f" && "$sync" == false ]]; then
     echo "skip (exists): $dest/$f"
   else
-    cp "$src/$f" "$dest/$f"
+    cp "$src/$s" "$dest/$f"
     echo "wrote: $dest/$f"
   fi
 done
@@ -66,6 +79,14 @@ if [[ -e "$dest/decisions.md" ]]; then
 else
   cp "$src/decisions.md.template" "$dest/decisions.md"
   echo "wrote: $dest/decisions.md"
+fi
+
+if [[ -e "$dest/scripts/notify_slack.py" ]]; then
+  echo "skip (exists): $dest/scripts/notify_slack.py"
+else
+  mkdir -p "$dest/scripts"
+  cp "$src/scripts/notify_slack.py" "$dest/scripts/notify_slack.py"
+  echo "wrote: $dest/scripts/notify_slack.py"
 fi
 
 # Git: init + initial commit + origin remote — unless it's already a repo.

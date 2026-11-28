@@ -87,7 +87,11 @@ For a multi-session project, a periodic adversarial review and an occasional goa
 re-plan operationalise this section directly: a bounded audit that ends in an explicit verdict
 (so it can't just run forever), and a replanning pass that treats the plan itself as the
 hypothesis under test. If `.claude/commands/` has `review-ceremony`/`replan`/`work-order`
-templates, that's what they're for.
+templates, that's what they're for. The review and re-plan run in a separate, read-only
+`reviewer` subagent that can't see the conversation, so the review is independent rather
+than the author grading their own work. That is a different job from `/code-review`, which
+checks a diff for bugs and rule violations. Neither replaces the other: a change can be
+bug-free and still rest on a false assumption.
 
 ---
 

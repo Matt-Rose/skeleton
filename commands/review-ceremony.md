@@ -1,6 +1,9 @@
 ---
 description: Adversarial "restate your assumptions" review of the project so far
 argument-hint: "[optional focus area]"
+context: fork
+agent: reviewer
+background: false
 ---
 
 RESTATE MY ASSUMPTIONS.
@@ -15,7 +18,8 @@ attack toward this).
 If this ceremony specifies a model tier, state the model you're actually running on — read
 from the environment, never inferred — before proceeding.
 
-**Orient from the artifacts alone**, as if you were fresh to the project: read `CLAUDE.md`'s
+**Orient from the artifacts alone.** You are running without the conversation that asked
+for this, so you really are fresh to the project. Read `CLAUDE.md`'s
 status paragraph (every claim in it is a prosecution target), `DESIGN.md`, `decisions.md` (the
 full index, plus everything added since the last ceremony), and whatever status/results doc
 this project keeps. If the artifacts don't let you reconstruct the project, that's itself a
@@ -57,6 +61,12 @@ one, on its own line:
 Only a finding you actually verified — checked against real numbers, code, or behaviour, not
 just suspected — counts toward the verdict. Unverified suspicions go in their own list and
 can't block.
+
+**Scale.** Work alone: don't spawn subagents, start a workflow, or run `/code-review` at
+`max`/`ultra`. If a verdict genuinely depends on checking code correctness across more than
+you can read yourself, say so and recommend `/code-review ultra` to the owner. Give the
+scope (branch, PR, or paths) and the specific claim it would settle. The owner decides
+whether it's worth the cost.
 
 Do not fix anything here; this is a review, not an implementation pass. End with the single
 assumption whose failure would hurt most, and how to check it.

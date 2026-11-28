@@ -14,6 +14,10 @@ not for editing the skeleton).
 | `STANDING.md`          | Shared operational rules, copied verbatim, synced with `--sync`. |
 | `DESIGN.md`            | Shared design methodology, copied verbatim, synced with `--sync`.|
 | `commands/*.md`        | Shared slash commands (work-order/review/replan), copied to `.claude/commands/`, synced with `--sync`. |
+| `agents/*.md`          | Shared subagents (`reviewer`, `adjudicator`), copied to `.claude/agents/`, synced. |
+| `hooks/ruff-on-edit.sh`| Shared PostToolUse hook, copied to `.claude/hooks/`, synced.     |
+| `project-settings.json`| Per-project `.claude/settings.json` (allowlist + hook wiring), created once. |
+| `probe.sh`             | Opt-in live probes of the Claude Code behaviour the above relies on. Not copied. |
 | `CLAUDE.md.template`   | Per-project `CLAUDE.md` starter (has `<…>` placeholders).         |
 | `pyproject.toml.template` | Per-project `pyproject.toml`; `<name>`/`<module>` filled by bootstrap. |
 | `.gitignore`           | Copied verbatim into new projects.                               |
@@ -25,22 +29,59 @@ not for editing the skeleton).
 **Provenance and propagation mechanics live only in `README.md` and this file** — never in the
 copied docs. A file copied into a real project must read as if it always belonged there; an
 agent working downstream should not have to know the project had a skeleton in its past. When
-editing `STANDING.md` / `DESIGN.md` / `commands/*.md` / `CLAUDE.md.template`, keep them about
+editing `STANDING.md` / `DESIGN.md` / `commands/*.md` / `agents/*.md` / `CLAUDE.md.template`, keep them about
 the *target* project, free of "copy this verbatim / keep identical across projects"-style meta.
 
 ## Conventions when changing the skeleton
 
-- `STANDING.md`, `DESIGN.md`, and `commands/*.md` are **domain-agnostic** — keep them short and
+- `STANDING.md`, `DESIGN.md`, `commands/*.md`, and `agents/*.md` are **domain-agnostic** — keep them short and
   domain-neutral (they apply to ML, networking, home automation, anything). After editing any
   of them, downstream projects need re-propagation: `bootstrap.sh --sync <project>`.
-- `bootstrap.sh` contract: shared files (`STANDING.md`, `DESIGN.md`, `commands/*.md`) overwrite
-  on `--sync`; per-project files (`CLAUDE.md`, `decisions.md`, `pyproject.toml`, `.gitignore`,
+- `bootstrap.sh` contract: shared files (`STANDING.md`, `DESIGN.md`, `commands/*.md`,
+  `agents/*.md`, `hooks/*`) overwrite on `--sync`; per-project files (`CLAUDE.md`,
+  `decisions.md`, `pyproject.toml`, `.gitignore`, `.claude/settings.json`,
   `scripts/notify_slack.py`) are only ever created, never clobbered.
+- **Cost guard is a contract.** Every shipped agent bars `Agent` and `Workflow` and pins a
+  `model:`; no shipped command or agent may start a fan-out on its own initiative. `test.sh`
+  enforces the frontmatter. A previous project ran an unguarded multi-agent run that
+  burned through a credit allowance in minutes, and that is why this exists.
 - `pyproject.toml.template` mirrors the global Python prefs in `~/.claude/CLAUDE.md`. If those
   prefs change, update the template to match.
 - This skeleton is public. Nothing copied into a project — `STANDING.md`, `DESIGN.md`,
-  `commands/*.md`, `scripts/notify_slack.py` — may contain secrets, real hostnames/webhook
+  `commands/*.md`, `agents/*.md`, `hooks/*`, `project-settings.json`,
+  `scripts/notify_slack.py` — may contain secrets, real hostnames/webhook
   URLs, or anything identifying a specific project or person, **including naming another
   project this skeleton borrowed a lesson from.** Keep examples and env-var names generic.
   `test.sh` greps for some of this, but it's not exhaustive — check by eye too.
 - After any change here, run `./test.sh` — it must pass before the change is done.
+
+## Claude Code behaviour the shared files rely on
+
+Verified with `./probe.sh` on 2026-11-28, Claude Code 2.1.332. Each probe has a negative
+control. Re-run after upgrading Claude Code, and update this list if anything changes.
+
+- **`context: fork` + `agent: <name>` works in `.claude/commands/*.md`**, not just in skills.
+  The body runs in the named agent with no access to the calling conversation (the control,
+  unforked, could see a codeword planted earlier; the forked run couldn't). This is what makes
+  `/review-ceremony` and `/replan` independent.
+- **`disallowedTools: Agent` removes the Agent tool** from a subagent (the control has it).
+  Subagents don't get `Workflow` at all on this version, even unrestricted. Barring it anyway
+  is belt-and-braces in case that changes.
+- **Headless `-p` waits for background commands the main session started** (about 25s for a
+  20s job, and it finished). The old "backgrounded work dies when the turn ends" claim in
+  `STANDING.md` was wrong and has been rewritten. The docs give a 10-minute default ceiling.
+- **Permission rules:** `Bash(cmd *)` matches `cmd` with or without arguments, and the legacy
+  `Bash(cmd:*)` still works. But allow rules in a project's `.claude/settings.json` were not
+  applied in a folder that had never been trusted. The same rules passed via `--settings`
+  were. So the shipped allowlist takes effect once the user has opened the project
+  interactively and accepted the trust prompt, not in a headless run on a fresh clone.
+  Pitfalls when probing this: `echo` is allowed whatever the rules say (read-only), and
+  `touch` hits a separate file-write path check first. The probe uses stub executables.
+- **The project PostToolUse hook fires on Write** and reformats the file (it did so even in
+  that untrusted folder, headless). `test.sh` drives the script directly; `probe.sh` checks
+  the wiring.
+
+Not probed, taken from the docs: `background: false` is needed so a forked command returns
+its result to the caller (forked skills default to background). `/code-review ultra` runs
+in the cloud, is billed per review, and has a launch dialog showing the estimate. Claude
+can't launch it itself, which is why the ceremonies only ever *recommend* it.

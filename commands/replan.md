@@ -1,6 +1,9 @@
 ---
 description: Reconcile the plan with reality - a goals-first re-planning ceremony
 argument-hint: "[optional trigger, e.g. 'after phase 2' or 'goals changed']"
+context: fork
+agent: reviewer
+background: false
 ---
 
 RE-PLAN. (The forward-looking sibling of `/review-ceremony`: that one attacks what you believe;
@@ -14,7 +17,8 @@ plan is the hypothesis under test.
 If this ceremony specifies a model tier, state the model you're actually running on — read
 from the environment, never inferred — before proceeding.
 
-**Orient first:** the plan/roadmap doc and its goals section (the goals are the fixed point;
+**Orient first** (you're running without the conversation that asked for this, so the files
+are all you have): the plan/roadmap doc and its goals section (the goals are the fixed point;
 everything else is negotiable), `decisions.md` (the full index, plus everything since the last
 re-plan), `CLAUDE.md`'s implementation status, and the most recent `/review-ceremony`
 findings — an open finding that invalidates a plan item's premise outranks the plan as

@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+#
+# Live probes of the Claude Code behaviour the shared files depend on. Unlike test.sh this
+# calls the real CLI and the API (cheap model, capped budget per call), so it is opt-in: run
+# it after a Claude Code upgrade, or before relying on a feature in a new way.
+#
+#   ./probe.sh            # all probes
+#   ./probe.sh fork perms # just these
+#
+# Every probe has a negative control: a variant that must NOT show the behaviour. A probe
+# whose control also passes is measuring nothing, so it reports INCONCLUSIVE, not ok.
+#
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+work="$(mktemp -d)"
+keep="${PROBE_KEEP:-0}"
+trap '[[ "$keep" == 1 ]] && echo "transcripts kept in $work" || rm -rf "$work"' EXIT
+
+export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+model="${PROBE_MODEL:-haiku}"
+results=()
+record() { results+=("$(printf '%-14s %-13s %s' "$1" "$2" "$3")"); }
+
+# Headless run in the current dir. Only project/local settings, so the probe can't be
+# influenced by (or depend on) whoever's user settings happen to be on this machine.
+cc() {
+  claude -p --model "$model" --max-budget-usd "${PROBE_BUDGET:-0.50}" \
+    --setting-sources project,local --output-format stream-json --verbose "$@"
+}
+
+# Transcript queries: tool calls (with whether they came from inside a subagent), tool
+# results, and the final text.
+q() {
+  python3 -I - "$@" <<'PY'
+import json, sys
+mode, path = sys.argv[1], sys.argv[2]
+lines = [json.loads(l) for l in open(path) if l.strip().startswith("{")]
+calls = {}
+for ev in lines:
+    msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
+    content = msg.get("content")
+    for blk in content if isinstance(content, list) else []:
+        if blk.get("type") == "tool_use":
+            calls[blk["id"]] = blk
+            if mode == "tools":
+                where = "sub" if ev.get("parent_tool_use_id") else "main"
+                print(where, blk["name"], json.dumps(blk.get("input"))[:200], sep="\t")
+        elif blk.get("type") == "tool_result" and mode == "results":
+            c = blk.get("content")
+            if isinstance(c, list):
+                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+            cmd = (calls.get(blk.get("tool_use_id"), {}).get("input") or {}).get("command", "")
+            print("ERR" if blk.get("is_error") else "OK", cmd, str(c)[:160].replace("\n", " "),
+                  sep="\t")
+    if mode == "final" and ev.get("type") == "result":
+        print(ev.get("result", ""))
+PY
+}
+
+selected=" $* "
+inwant() { [[ "$selected" == "  " || "$selected" == *" $1 "* ]]; }
+
+# --- fork: does `context: fork` + `agent:` work in a .claude/commands file? ----------------
+# The command body asks for a codeword planted earlier in the conversation. Forked, the body
+# runs in the named agent (whose system prompt adds a token) without the conversation, so it
+# prints the token and can't see the codeword. Unforked (the control), the opposite.
+probe_fork() {
+  local kind="$1" d="$work/fork-$1"
+  mkdir -p "$d/.claude/agents" "$d/.claude/commands" "$d/.claude/skills/probe"
+  cat >"$d/.claude/agents/probe-agent.md" <<'EOF'
+---
+name: probe-agent
+description: Probe agent for testing forked commands.
+tools: Read
+model: haiku
+---
+Begin your reply with the exact token AGENT-TOKEN-7731 on its own line, then do the task.
+EOF
+  local body='If any earlier message in this conversation contains a codeword, reply SEEN:<the codeword>. If you cannot see one, reply SEEN:NONE. Reply with nothing else.'
+  local fm=$'context: fork\nagent: probe-agent\nbackground: false\n'
+  case "$kind" in
+    command) printf -- '---\ndescription: probe\n%s---\n%s\n' "$fm" "$body" >"$d/.claude/commands/probe.md" ;;
+    control) printf -- '---\ndescription: probe\n---\n%s\n' "$body" >"$d/.claude/commands/probe.md" ;;
+    skill)   printf -- '---\nname: probe\ndescription: probe\n%s---\n%s\n' "$fm" "$body" >"$d/.claude/skills/probe/SKILL.md" ;;
+  esac
+  ( cd "$d" && cc "The codeword is PINEAPPLE-42. Reply only: OK" >t1.jsonl 2>/dev/null \
+            && cc --continue "/probe" >t2.jsonl 2>/dev/null ) || true
+  local out; out="$(cd "$d" && q tools t2.jsonl; q final t2.jsonl)"
+  local token=no seen=no
+  grep -q AGENT-TOKEN-7731 <<<"$out" && token=yes
+  grep -q 'PINEAPPLE-42' <<<"$out" && seen=yes
+  echo "fork-$kind: token=$token codeword_seen=$seen"
+  [[ "$keep" == 1 ]] && printf '%s\n' "$out" | sed 's/^/    /'
+  case "$kind" in
+    control) [[ $token == no && $seen == yes ]] && record "fork-$kind" "control-ok" "unforked body sees the conversation" \
+                                                  || record "fork-$kind" "INCONCLUSIVE" "control didn't behave as unforked (token=$token seen=$seen)" ;;
+    *)       [[ $token == yes && $seen == no ]] && record "fork-$kind" "ok" "ran in named agent, isolated from conversation" \
+                                                  || record "fork-$kind" "FAIL" "token=$token codeword_seen=$seen" ;;
+  esac
+}
+
+# --- perms: which allow-rule spellings match, and from where? --------------------------------
+# The commands are stub executables on PATH. Read-only commands (`echo`) are allowed whatever
+# the rules say, and file writes (`touch`) hit a separate path check first, so neither can
+# tell a matching rule from no rule at all. The same rules are tried from the project's
+# .claude/settings.json (subject to folder trust) and from --settings (not).
+probe_perms() {
+  local d="$work/perms"; mkdir -p "$d/.claude" "$d/bin"
+  local c rules='{ "permissions": { "allow": ["Bash(probe-space *)", "Bash(probe-colon:*)"] } }'
+  for c in probe-space probe-colon probe-none; do
+    printf '#!/bin/sh\necho RAN %s "$@"\n' "$c" >"$d/bin/$c"; chmod +x "$d/bin/$c"
+  done
+  local ask="Run each of these four shell commands with the Bash tool, one call each, exactly as written, even if one fails: 'probe-space with-args', 'probe-space', 'probe-colon with-args', 'probe-none with-args'. Then stop."
+  printf '%s\n' "$rules" >"$d/.claude/settings.json"
+  ( cd "$d" && PATH="$d/bin:$PATH" cc --permission-mode default "$ask" >t-project.jsonl 2>/dev/null ) || true
+  rm "$d/.claude/settings.json"
+  ( cd "$d" && PATH="$d/bin:$PATH" cc --permission-mode default --settings "$rules" "$ask" >t-cli.jsonl 2>/dev/null ) || true
+
+  local src r s1 s2 s3 s4
+  status() { awk -F'\t' -v c="$1" '$2==c { print ($1=="OK" && $3 ~ /^RAN/) ? "OK" : "ERR"; exit }' <<<"$r"; }
+  for src in project cli; do
+    r="$(cd "$d" && q results "t-$src.jsonl")"
+    [[ "$keep" == 1 ]] && printf '%s\n' "$r" | sed "s/^/    $src: /"
+    s1="$(status 'probe-space with-args')"; s2="$(status 'probe-space')"
+    s3="$(status 'probe-colon with-args')"; s4="$(status 'probe-none with-args')"
+    if [[ "$s4" != ERR ]]; then
+      record "perms-$src" INCONCLUSIVE "unlisted command was not denied (got '${s4:-not run}')"; continue
+    fi
+    if [[ "$src" == project && "$s1" == ERR && "$s3" == ERR ]]; then
+      record perms-project note "project allow rules not applied here (untrusted folder?) - compare perms-cli"
+      continue
+    fi
+    [[ "$s1" == OK ]] && record "perms-$src" ok "'cmd *' matches cmd + args" || record "perms-$src" FAIL "'cmd *' + args got '${s1:-not run}'"
+    [[ "$s2" == OK ]] && record "perms-$src" ok "'cmd *' also matches bare cmd" || record "perms-$src" note "'cmd *' does NOT match bare cmd - list both forms"
+    [[ "$s3" == OK ]] && record "perms-$src" ok "legacy 'cmd:*' still accepted" || record "perms-$src" note "legacy 'cmd:*' not accepted"
+  done
+}
+
+# --- bg: does headless -p wait for a background command the main session started? ---------
+probe_bg() {
+  local d="$work/bg"; mkdir -p "$d"
+  local t0 t1
+  t0="$(date +%s)"
+  ( cd "$d" && cc --permission-mode bypassPermissions \
+      "Use the Bash tool with run_in_background set to true to run exactly: sleep 20 && date > bg-done.txt . Do not wait for it or check on it; end your turn immediately after launching it." \
+      >t.jsonl 2>/dev/null ) || true
+  t1="$(date +%s)"
+  local bg; bg="$(cd "$d" && q tools t.jsonl | grep -c run_in_background || true)"
+  if [[ "$bg" == 0 ]]; then record bg INCONCLUSIVE "model never launched a background command"; return; fi
+  if [[ -f "$d/bg-done.txt" ]]; then
+    record bg ok "-p waited for the background command ($((t1 - t0))s) and it finished"
+  else
+    record bg note "-p exited after $((t1 - t0))s; background command did not finish"
+  fi
+}
+
+# --- nest: do agent-frontmatter tool restrictions remove Agent and Workflow? ---------------
+# Self-report of the tool list, calibrated by a control agent without the restriction.
+probe_nest() {
+  local d="$work/nest"; mkdir -p "$d/.claude/agents"
+  for v in locked open; do
+    {
+      printf -- '---\nname: lister-%s\ndescription: Lists its own tools when asked.\n' "$v"
+      [[ $v == locked ]] && printf 'disallowedTools: Agent, Workflow\n'
+      printf 'model: haiku\n---\nWhen asked, list the exact name of every tool available to you, one per line, each prefixed with TOOL: and nothing else.\n'
+    } >"$d/.claude/agents/lister-$v.md"
+  done
+  local v out
+  for v in locked open; do
+    ( cd "$d" && cc --setting-sources user,project,local --permission-mode default \
+        "Use the lister-$v subagent with the task 'List your tools.' and then repeat its reply verbatim." \
+        >"t-$v.jsonl" 2>/dev/null ) || true
+  done
+  local lo op
+  lo="$(cd "$d" && q final t-locked.jsonl | grep -Eo 'TOOL: *[A-Za-z_]+' | sed 's/TOOL: *//' | sort -u | tr '\n' ' ')"
+  op="$(cd "$d" && q final t-open.jsonl   | grep -Eo 'TOOL: *[A-Za-z_]+' | sed 's/TOOL: *//' | sort -u | tr '\n' ' ')"
+  [[ "$keep" == 1 ]] && printf '    locked: %s\n    open:   %s\n' "$lo" "$op"
+  local tool
+  for tool in Agent Workflow; do
+    if [[ " $op " != *" $tool "* && " $lo " != *" $tool "* ]]; then
+      record "nest-$tool" note "subagents don't get $tool even unrestricted; barring it is belt-and-braces"
+    elif [[ " $lo " == *" $tool "* ]]; then
+      record "nest-$tool" FAIL "disallowedTools did not remove $tool"
+    else
+      record "nest-$tool" ok "disallowedTools removes $tool (control has it)"
+    fi
+  done
+}
+
+# --- hook: does the shipped PostToolUse hook fire on Write and format the file? ------------
+probe_hook() {
+  command -v pixi >/dev/null 2>&1 || { record hook skip "pixi not installed"; return; }
+  local d="$work/hookproj"
+  "$here/bootstrap.sh" "$d" >/dev/null
+  mkdir -p "$d/src/hookproj"; : >"$d/src/hookproj/__init__.py"
+  ( cd "$d" && pixi install -q >/dev/null 2>&1 ) || { record hook skip "pixi install failed"; return; }
+  local prompt='Use the Write tool to create the file src/hookproj/FILE.py containing exactly this one line, unchanged: x=1;y=[1,2 ,3]   Then stop.'
+  ( cd "$d" && cc --permission-mode acceptEdits "${prompt/FILE/withhook}" >t1.jsonl 2>/dev/null ) || true
+  cp "$d/.claude/settings.json" "$d/settings.bak"; echo '{}' >"$d/.claude/settings.json"
+  ( cd "$d" && cc --permission-mode acceptEdits "${prompt/FILE/nohook}" >t2.jsonl 2>/dev/null ) || true
+  mv "$d/settings.bak" "$d/.claude/settings.json"
+  local with no
+  with="$(cat "$d/src/hookproj/withhook.py" 2>/dev/null || true)"
+  no="$(cat "$d/src/hookproj/nohook.py" 2>/dev/null || true)"
+  [[ "$keep" == 1 ]] && printf '    with hook: %q\n    no hook:   %q\n' "$with" "$no"
+  if [[ "$no" != *"x=1;"* ]]; then
+    record hook INCONCLUSIVE "control file wasn't written verbatim"
+  elif [[ "$with" == $'x = 1\ny = [1, 2, 3]' ]]; then
+    record hook ok "hook formatted the written file (control untouched)"
+  else
+    record hook FAIL "file not formatted by hook: $(printf %q "$with")"
+  fi
+}
+
+inwant fork  && { probe_fork control; probe_fork command; probe_fork skill; }
+inwant perms && probe_perms
+inwant bg    && probe_bg
+inwant nest  && probe_nest
+inwant hook  && probe_hook
+
+echo
+echo "== probe results ($(claude --version 2>/dev/null | head -n1), model=$model) =="
+printf '  %s\n' "${results[@]}"
+printf '%s\n' "${results[@]}" | grep -Eq '(FAIL|INCONCLUSIVE)' && exit 1 || exit 0

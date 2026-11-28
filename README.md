@@ -11,6 +11,9 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `STANDING.md`            | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
 | `DESIGN.md`              | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning            |
 | `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/work-order`, `/review-ceremony`, `/replan`) |
+| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it), `adjudicator` (work-order escalations) |
+| `hooks/ruff-on-edit.sh`  | `.claude/hooks/ruff-on-edit.sh` | **Shared, verbatim** | PostToolUse hook: ruff-format each edited `.py`, feed lint errors back |
+| `project-settings.json`  | `.claude/settings.json` | **Per-project**    | `pixi run` task allowlist + wires the ruff hook |
 | `pyproject.toml.template`| `pyproject.toml`      | **Per-project**      | Build/pixi/ruff/pyright/pytest config; `<name>`/`<module>` filled from the dir name |
 | `.gitignore`             | `.gitignore`          | **Per-project**      | Python/pixi ignores                         |
 | `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |
@@ -30,7 +33,19 @@ files that land in a project — an agent working downstream shouldn't have to k
 had a skeleton in its past.
 
 `CLAUDE.md` (this repo's own) orients an agent *maintaining the skeleton*; `test.sh` is its
-regression test — run it after any change here.
+regression test — run it after any change here. `probe.sh` is different: it checks the
+*Claude Code* behaviour the shared files rely on (forked commands, agent tool restrictions,
+headless background waits, permission-rule syntax, the hook) against the real CLI, so it
+costs a little and is opt-in. Run it after a Claude Code upgrade.
+
+## Cost guard
+
+The review ceremonies run in one read-only `reviewer` subagent, never a fan-out. Both
+shipped agents list `Agent` and `Workflow` in `disallowedTools` (so they can't start more
+agents) and pin their `model:`. `STANDING.md` tells the main session not to start workflows
+or `/code-review max`/`ultra` unless the owner asked in the current task, and to recommend
+one with a named scope instead. `test.sh` asserts the frontmatter half of this, so it can't
+quietly regress.
 
 ## Usage
 
@@ -60,8 +75,8 @@ projects:
 ~/src/skeleton/bootstrap.sh --sync /path/to/existing-project
 ```
 
-`--sync` overwrites only the shared docs and command templates; it never touches `CLAUDE.md`,
-`decisions.md`, or the per-project scripts.
+`--sync` overwrites only the shared docs, commands, agents, and hook; it never touches
+`CLAUDE.md`, `decisions.md`, `.claude/settings.json`, or the per-project scripts.
 
 ## Gotcha
 

@@ -23,6 +23,9 @@ assert_file()   { [[ -e "$2" ]] && pass "$1" || fail "$1 (missing $2)"; }
 assert_grep()   { grep -q -- "$2" "$3" && pass "$1" || fail "$1"; }
 assert_nogrep() { grep -q -- "$2" "$3" && fail "$1" || pass "$1"; }
 assert_eq()     { [[ "$2" == "$3" ]] && pass "$1" || fail "$1 (got '$2' want '$3')"; }
+# Is <tool> an element of the comma-separated frontmatter list <key>: in <file>?
+lists_tool()    { awk -v k="$1:" -v t="$2" '$1==k { sub(/^[^:]*: */, ""); n=split($0, a, / *, */);
+                    for (i=1; i<=n; i++) if (a[i]==t) found=1 } END { exit !found }' "$3"; }
 hashtree()      { ( cd "$1" && find . -type f -not -path './.git/*' -exec shasum {} + | sort ); }
 
 # Account the bootstrap should derive from THIS skeleton's own origin.
@@ -32,11 +35,15 @@ account="$(git -C "$here" remote get-url origin 2>/dev/null \
 echo "== files, substitution, git =="
 dest="$work/skeltest"
 "$boot" "$dest" >/dev/null
+agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)
+commands=(.claude/commands/work-order.md .claude/commands/review-ceremony.md
+          .claude/commands/replan.md)
 for f in CLAUDE.md STANDING.md DESIGN.md decisions.md pyproject.toml .gitignore \
-         .claude/commands/work-order.md .claude/commands/review-ceremony.md \
-         .claude/commands/replan.md scripts/notify_slack.py; do
+         "${commands[@]}" "${agents[@]}" .claude/hooks/ruff-on-edit.sh \
+         .claude/settings.json scripts/notify_slack.py; do
   assert_file "created $f" "$dest/$f"
 done
+[[ -x "$dest/.claude/hooks/ruff-on-edit.sh" ]] && pass "hook is executable" || fail "hook is executable"
 assert_grep   "pyproject name"    'name = "skeltest"'        "$dest/pyproject.toml"
 assert_grep   "pyproject package" 'packages = \["src/skeltest"\]' "$dest/pyproject.toml"
 assert_nogrep "no <name> token"   '<name>'                   "$dest/pyproject.toml"
@@ -62,23 +69,28 @@ before="$(hashtree "$dest")"
 out="$("$boot" "$dest" 2>&1)"
 after="$(hashtree "$dest")"
 assert_eq     "contents unchanged" "$after" "$before"
-assert_eq     "skip count 10"      "$(grep -c 'skip (exists)' <<<"$out")" "10"
+assert_eq     "skip count 14"      "$(grep -c 'skip (exists)' <<<"$out")" "14"
 assert_grep   "git guard fires"    'already a git repo' <(printf '%s' "$out")
 assert_eq     "still one commit"   "$(git -C "$dest" rev-list --count HEAD)" "1"
 
 echo "== --sync scope =="
 # Per-project files must survive --sync; only the shared docs/commands are refreshed.
-keep_before="$(for f in CLAUDE.md decisions.md pyproject.toml .gitignore scripts/notify_slack.py; do shasum "$dest/$f"; done)"
+per_project=(CLAUDE.md decisions.md pyproject.toml .gitignore .claude/settings.json scripts/notify_slack.py)
+keep_before="$(for f in "${per_project[@]}"; do shasum "$dest/$f"; done)"
 printf '\nlocal edit\n' >>"$dest/STANDING.md"          # prove --sync overwrites it back
 printf '\nlocal edit\n' >>"$dest/.claude/commands/work-order.md"
+printf '\nlocal edit\n' >>"$dest/.claude/agents/reviewer.md"
 "$boot" --sync "$dest" >/dev/null
-keep_after="$(for f in CLAUDE.md decisions.md pyproject.toml .gitignore scripts/notify_slack.py; do shasum "$dest/$f"; done)"
+keep_after="$(for f in "${per_project[@]}"; do shasum "$dest/$f"; done)"
 assert_eq   "per-project files untouched" "$keep_after" "$keep_before"
 assert_eq   "STANDING reset from source" \
             "$(shasum <"$dest/STANDING.md")" "$(shasum <"$here/STANDING.md")"
 assert_eq   "work-order.md reset from source" \
             "$(shasum <"$dest/.claude/commands/work-order.md")" \
             "$(shasum <"$here/commands/work-order.md")"
+assert_eq   "reviewer.md reset from source" \
+            "$(shasum <"$dest/.claude/agents/reviewer.md")" \
+            "$(shasum <"$here/agents/reviewer.md")"
 
 echo "== provenance-free copied docs =="
 for tok in verbatim skeleton Wiring; do
@@ -87,8 +99,28 @@ for tok in verbatim skeleton Wiring; do
 done
 assert_nogrep "CLAUDE lacks 'skeleton'" "skeleton" "$dest/CLAUDE.md"
 assert_nogrep "CLAUDE lacks 'Starter'"  "Starter"  "$dest/CLAUDE.md"
-for f in .claude/commands/work-order.md .claude/commands/review-ceremony.md .claude/commands/replan.md; do
+for f in "${commands[@]}" "${agents[@]}" .claude/hooks/ruff-on-edit.sh; do
   assert_nogrep "$f lacks 'skeleton'" "skeleton" "$dest/$f"
+done
+
+echo "== .claude wiring =="
+python3 -m json.tool "$dest/.claude/settings.json" >/dev/null 2>&1 \
+  && pass "settings.json is valid JSON" || fail "settings.json is valid JSON"
+assert_grep "settings.json wires the ruff hook" '.claude/hooks/ruff-on-edit.sh' "$dest/.claude/settings.json"
+# Every forked command must name an agent that exists, under the name it declares.
+for f in "${commands[@]}"; do
+  a="$(sed -n 's/^agent: *//p' "$dest/$f")"
+  [[ -z "$a" ]] && continue
+  assert_grep "$f -> agent '$a' exists" "^name: $a\$" "$dest/.claude/agents/$a.md"
+  assert_grep "$f forks" '^context: fork$' "$dest/$f"
+done
+assert_grep "review-ceremony forks into reviewer" '^agent: reviewer$' "$dest/.claude/commands/review-ceremony.md"
+# Cost guard: no shipped agent may start further agents or workflows, and each pins a tier.
+for f in "${agents[@]}"; do
+  lists_tool disallowedTools Agent    "$dest/$f" && pass "$f bars Agent" || fail "$f bars Agent"
+  lists_tool disallowedTools Workflow "$dest/$f" && pass "$f bars Workflow" || fail "$f bars Workflow"
+  lists_tool disallowedTools Edit     "$dest/$f" && pass "$f bars Edit" || fail "$f bars Edit"
+  assert_grep "$f pins a model"  '^model: [a-z]'                    "$dest/$f"
 done
 
 echo "== no leaked identifying info (whole tree, so new files can't slip past this) =="
@@ -112,6 +144,29 @@ if [[ "${SKEL_TEST_PIXI:-1}" != 0 ]] && command -v pixi >/dev/null 2>&1; then
     fail "pixi install/lint/typecheck/test"
   fi
   assert_eq "pixi run check prints PASS" "$(cd "$dest" && pixi run check | tail -n1)" "PASS"
+
+  # The ruff hook, driven directly with the JSON event it receives on stdin.
+  hook="$dest/.claude/hooks/ruff-on-edit.sh"
+  ev() { printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1"; }
+  run_hook() { CLAUDE_PROJECT_DIR="$1" "$hook" <<<"$(ev "$2")" 2>"$work/hook.err"; }
+  py="$dest/src/skeltest/messy.py"
+  printf 'x=1;y=[1,2 ,3]\n' >"$py"
+  rc=0; run_hook "$dest" "$py" || rc=$?
+  assert_eq "hook: clean file exits 0" "$rc" "0"
+  assert_eq "hook: formats the file" "$(cat "$py")" $'x = 1\ny = [1, 2, 3]'
+  printf 'import os\n' >"$py"
+  rc=0; run_hook "$dest" "$py" || rc=$?
+  assert_eq   "hook: lint error exits 2" "$rc" "2"
+  assert_grep "hook: reports the rule"  'F401' "$work/hook.err"
+  assert_eq   "hook: does not --fix"    "$(cat "$py")" "import os"
+  printf 'x=1;y=[1,2 ,3]\n' >"$dest/notes.txt"
+  rc=0; run_hook "$dest" "$dest/notes.txt" || rc=$?
+  assert_eq "hook: ignores non-Python" "$rc:$(cat "$dest/notes.txt")" "0:x=1;y=[1,2 ,3]"
+  # Control: same messy file, but in a project with no pixi env -> silent no-op.
+  bare="$work/no-env"; mkdir -p "$bare"; printf 'x=1;y=[1,2 ,3]\n' >"$bare/m.py"
+  rc=0; run_hook "$bare" "$bare/m.py" || rc=$?
+  assert_eq "hook: no-op without pixi env" "$rc:$(cat "$bare/m.py")" "0:x=1;y=[1,2 ,3]"
+  rm -f "$py"
 else
   echo "  skip (pixi unavailable or SKEL_TEST_PIXI=0)"
 fi

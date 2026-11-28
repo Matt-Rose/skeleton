@@ -17,8 +17,9 @@ Every open design question in the file must resolve to exactly one of:
 - **Execute** — already settled, or named as your call with a recommendation. Do it; note any
   deviation in your report.
 - **Escalate** — the file names an escalation trigger, or a bounded, in-scope judgment call
-  surfaces that it should have named. Spawn a *fresh* subagent scoped to that single question
-  (never hand off the whole order), adopt its answer or record a reasoned deviation, and
+  surfaces that it should have named. Hand that single question to the `adjudicator` subagent
+  (never the whole order): give it the question, the options you see, and pointers to the
+  relevant files, since it starts fresh. Adopt its answer or record a reasoned deviation, and
   continue. More than two unplanned escalations means the order itself was under-planned —
   stop and say so rather than consulting your way through it.
 - **Stop** — the question is about goals or scope, not execution: the frame itself is in doubt.
@@ -38,19 +39,22 @@ surface it immediately rather than continuing on the wrong model.
 
 ## Long-running work
 
-If the order's work will outlive a single turn, see `STANDING.md`'s "Long-running / background
-work" section before launching anything — a naive background task dies with your turn the
-moment it ends, silently and without a completion notification.
+If the order's work might outlive the session that runs it, read `STANDING.md`'s
+"Long-running / background work" section before launching anything. A background task dies
+with the session that started it (or with the subagent that started it), and a headless run
+waits for it only so long.
 
 ## Finishing
 
 Done means: every acceptance criterion met, the project's aggregate check command green
 (`pixi run check`, if this project uses pixi — see `STANDING.md`), docs updated in the same
-change (per `STANDING.md`'s quality bar), and the order's own recorded
+change (per `STANDING.md`'s quality bar), `/code-review` run over the change at its default
+level (never `max`/`ultra` unless the order says so) with every verified finding fixed or
+recorded as accepted, and the order's own recorded
 state flipped from queued to its outcome (done / stopped / failed) with a short qualitative
 summary — point at where the actual numbers live rather than re-transcribing them (see
 `DESIGN.md`'s "capture knowledge as you go").
 
-Report: what changed, check status, any numbers the order asked you to measure, anything
-flagged for review, and any escalation that fired (the question, what it recommended, whether
-you followed it). Do not start the next order.
+Report: what changed, check status, `/code-review` findings and what you did about each, any
+numbers the order asked you to measure, anything flagged for review, and any escalation that
+fired (the question, what it recommended, whether you followed it). Do not start the next order.

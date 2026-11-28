@@ -6,9 +6,9 @@
 #   ./bootstrap.sh --sync <target-dir>   # re-copy the shared files into an existing project
 #
 # Files:
-#   STANDING.md / DESIGN.md / .claude/commands/*.md          shared → --sync overwrites them
+#   STANDING.md / DESIGN.md / .claude/{commands,agents,hooks}/*   shared → --sync overwrites them
 #   CLAUDE.md / pyproject.toml / .gitignore / decisions.md /
-#     scripts/notify_slack.py                                per-project → only ever created
+#     .claude/settings.json / scripts/notify_slack.py           per-project → only ever created
 #
 # For a fresh dir it also runs git init, makes an initial commit, and sets origin to
 # git@github.com:<account>/<dir>.git (account read from this skeleton's own origin).
@@ -26,14 +26,17 @@ name="$(basename "$dest")"   # project name (hyphenated) and...
 module="${name//-/_}"        # ...the importable package under src/
 
 # Shared files: overwrite on --sync, create-if-absent otherwise.
-# (src-relative-path:dest-relative-path — the command templates live under commands/ here but
-# land under .claude/commands/ in a target repo, so Claude Code picks them up as slash commands.)
+# (src-relative-path:dest-relative-path — commands/, agents/ and hooks/ live at the top level
+# here but land under .claude/ in a target repo, where Claude Code picks them up.)
 shared_files=(
   "STANDING.md:STANDING.md"
   "DESIGN.md:DESIGN.md"
   "commands/work-order.md:.claude/commands/work-order.md"
   "commands/review-ceremony.md:.claude/commands/review-ceremony.md"
   "commands/replan.md:.claude/commands/replan.md"
+  "agents/reviewer.md:.claude/agents/reviewer.md"
+  "agents/adjudicator.md:.claude/agents/adjudicator.md"
+  "hooks/ruff-on-edit.sh:.claude/hooks/ruff-on-edit.sh"
 )
 for pair in "${shared_files[@]}"; do
   s="${pair%%:*}"
@@ -53,41 +56,22 @@ if $sync; then
 fi
 
 # Per-project files: only ever create, never clobber.
-if [[ -e "$dest/CLAUDE.md" ]]; then
-  echo "skip (exists): $dest/CLAUDE.md"
-else
-  cp "$src/CLAUDE.md.template" "$dest/CLAUDE.md"
-  echo "wrote: $dest/CLAUDE.md"
-fi
-
-if [[ -e "$dest/pyproject.toml" ]]; then
-  echo "skip (exists): $dest/pyproject.toml"
-else
-  sed "s/<name>/$name/g; s/<module>/$module/g" "$src/pyproject.toml.template" > "$dest/pyproject.toml"
-  echo "wrote: $dest/pyproject.toml"
-fi
-
-if [[ -e "$dest/.gitignore" ]]; then
-  echo "skip (exists): $dest/.gitignore"
-else
-  cp "$src/.gitignore" "$dest/.gitignore"
-  echo "wrote: $dest/.gitignore"
-fi
-
-if [[ -e "$dest/decisions.md" ]]; then
-  echo "skip (exists): $dest/decisions.md"
-else
-  cp "$src/decisions.md.template" "$dest/decisions.md"
-  echo "wrote: $dest/decisions.md"
-fi
-
-if [[ -e "$dest/scripts/notify_slack.py" ]]; then
-  echo "skip (exists): $dest/scripts/notify_slack.py"
-else
-  mkdir -p "$dest/scripts"
-  cp "$src/scripts/notify_slack.py" "$dest/scripts/notify_slack.py"
-  echo "wrote: $dest/scripts/notify_slack.py"
-fi
+create_once() {  # <dest-relative-path> <command that writes the file to stdout>
+  local f="$1"; shift
+  if [[ -e "$dest/$f" ]]; then
+    echo "skip (exists): $dest/$f"
+  else
+    mkdir -p "$(dirname "$dest/$f")"
+    "$@" >"$dest/$f"
+    echo "wrote: $dest/$f"
+  fi
+}
+create_once CLAUDE.md               cat "$src/CLAUDE.md.template"
+create_once pyproject.toml          sed "s/<name>/$name/g; s/<module>/$module/g" "$src/pyproject.toml.template"
+create_once .gitignore              cat "$src/.gitignore"
+create_once decisions.md            cat "$src/decisions.md.template"
+create_once .claude/settings.json   cat "$src/project-settings.json"
+create_once scripts/notify_slack.py cat "$src/scripts/notify_slack.py"
 
 # Git: init + initial commit + origin remote — unless it's already a repo.
 if git -C "$dest" rev-parse --git-dir >/dev/null 2>&1; then

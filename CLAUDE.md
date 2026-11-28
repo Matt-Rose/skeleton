@@ -70,6 +70,12 @@ control. Re-run after upgrading Claude Code, and update this list if anything ch
 - **`disallowedTools: Agent` removes the Agent tool** from a subagent (the control has it).
   Subagents don't get `Workflow` at all on this version, even unrestricted. Barring it anyway
   is belt-and-braces in case that changes.
+- **A forked command runs at the agent's pinned `model:`**, not the session's. With the session
+  on haiku and the agent on sonnet, it reported `claude-sonnet-5-5`. (Croesus had learned
+  that an Agent-tool fork ignores model overrides; that's a different mechanism.)
+- **`Monitor` keeps a headless run alive and wakes it on output.** The run stayed up about
+  30s and acted on the event. An older CLI (2.1.282) was recorded elsewhere as never waiting
+  in print mode, so this behaviour has changed between versions. Re-probe after upgrades.
 - **Headless `-p` waits for background commands the main session started** (about 25s for a
   20s job, and it finished). The old "backgrounded work dies when the turn ends" claim in
   `STANDING.md` was wrong and has been rewritten. The docs give a 10-minute default ceiling.

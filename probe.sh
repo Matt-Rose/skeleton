@@ -155,6 +155,55 @@ probe_bg() {
   fi
 }
 
+# --- forkmodel: does a forked command run at the agent's pinned model, not the session's? -----
+# Session on haiku, agent pinned to sonnet. Evidence: the model ids on the subagent's own
+# messages in the transcript, plus its self-report (the system prompt names the model).
+probe_forkmodel() {
+  local d="$work/forkmodel"; mkdir -p "$d/.claude/agents" "$d/.claude/commands"
+  printf -- '---\nname: pinned\ndescription: Reports its model.\ntools: Read\nmodel: sonnet\n---\nReply with exactly MODEL:<the model id your system prompt says you are running on>.\n' \
+    >"$d/.claude/agents/pinned.md"
+  printf -- '---\ndescription: probe\ncontext: fork\nagent: pinned\nbackground: false\n---\nDo as your instructions say.\n' \
+    >"$d/.claude/commands/which.md"
+  ( cd "$d" && cc "/which" >t.jsonl 2>/dev/null ) || true
+  local models self
+  models="$(python3 -I - "$d/t.jsonl" <<'PY2'
+import json, sys
+seen = set()
+for l in open(sys.argv[1]):
+    try: ev = json.loads(l)
+    except ValueError: continue
+    m = ev.get("message")
+    if isinstance(m, dict) and m.get("model"):
+        seen.add(("sub" if ev.get("parent_tool_use_id") else "main") + ":" + m["model"])
+print(" ".join(sorted(seen)))
+PY2
+)"
+  self="$(cd "$d" && q final t.jsonl | grep -Eo 'MODEL:[^ ]+' | head -1)"
+  [[ "$keep" == 1 ]] && printf '    transcript models: %s\n    self-report: %s\n' "$models" "$self"
+  if [[ "$models" == *sonnet* || "$self" == *sonnet* ]]; then
+    record forkmodel ok "forked command ran at the agent's model (session haiku, agent sonnet)"
+  elif [[ "$self" == *haiku* ]]; then
+    record forkmodel FAIL "forked command ran at the session's model, ignoring agent model:"
+  else
+    record forkmodel INCONCLUSIVE "no model evidence (transcript: '$models', self: '$self')"
+  fi
+}
+
+# --- monitor: does a Monitor watch keep a headless run alive and wake it on output? ---------
+probe_monitor() {
+  local d="$work/monitor"; mkdir -p "$d"
+  local t0 t1; t0="$(date +%s)"
+  ( cd "$d" && cc --permission-mode bypassPermissions \
+      "Use the Monitor tool to watch the command: sleep 20 && echo FINISHED . Then end your turn without waiting. When the monitor reports FINISHED, use Bash to run: echo woke > woke.txt" \
+      >t.jsonl 2>/dev/null ) || true
+  t1="$(date +%s)"
+  local used; used="$(cd "$d" && q tools t.jsonl | grep -c $'\tMonitor\t' || true)"
+  if [[ "$used" == 0 ]]; then record monitor INCONCLUSIVE "model never called Monitor"
+  elif [[ -f "$d/woke.txt" ]]; then record monitor ok "-p stayed up for the Monitor ($((t1 - t0))s) and acted on its event"
+  else record monitor note "-p exited after $((t1 - t0))s without acting on the Monitor event"
+  fi
+}
+
 # --- nest: do agent-frontmatter tool restrictions remove Agent and Workflow? ---------------
 # Self-report of the tool list, calibrated by a control agent without the restriction.
 probe_nest() {
@@ -216,6 +265,8 @@ probe_hook() {
 inwant fork  && { probe_fork control; probe_fork command; probe_fork skill; }
 inwant perms && probe_perms
 inwant bg    && probe_bg
+inwant forkmodel && probe_forkmodel
+inwant monitor   && probe_monitor
 inwant nest  && probe_nest
 inwant hook  && probe_hook
 

@@ -49,15 +49,27 @@ of question, and guessing at it is worse than asking.
 
 ## Long-running / background work
 
-In a headless/non-interactive session, your process ends when your turn ends — anything
-backgrounded (a shell job, a scheduled wakeup) dies with it, silently, with no completion
-notification. Don't treat "end the turn and wait for the background task" as a strategy. If
-work will genuinely outlive a turn: launch it detached from your own process group, give it a
-durable way to report its exit (a status file you can read later, not something you `wait()`
-on), and have any resumed or relaunched session check for a still-running or already-finished
-job before starting a new one. To monitor it, prefer a single blocking wait with a timeout over
-a sleep-and-poll loop — a poll loop's cost (and the context it burns) grows with how long you
-wait; a blocking wait's doesn't.
+A background task lives only as long as the session that started it, and how long that is
+depends on how the session runs. A headless run (`claude -p`) waits a bounded time for
+background work the *main* session started (10 minutes by default), then exits and takes that
+work with it. Anything a subagent backgrounds dies when that subagent finishes. So "end the
+turn and let the background task report back" only works for something that will finish
+inside that window. If work will genuinely outlive the session: launch it detached from your
+own process group, give it a durable way to report its exit (a status file you can read later,
+not something you `wait()` on), and have any resumed or relaunched session check for a
+still-running or already-finished job before starting a new one. To watch a job, use the
+`Monitor` tool or a single blocking wait with a timeout, not a sleep-and-poll loop: a poll
+loop's cost (and the context it burns) grows with how long you wait.
+
+## Multi-agent work costs real money
+
+Subagents, workflows, and multi-agent reviews (`/code-review` at `max` or `ultra`) multiply
+cost by the number of agents they start, and that can be dozens. Start one only when the
+project's owner asked for it in the current task, or a file the task points at says to. When
+you think one is warranted, recommend it instead: name the exact scope (paths, branch, PR),
+the question it should answer, and why a single agent isn't enough, and let the owner decide.
+The single-question subagents this project defines in `.claude/agents/` are the exception:
+they run one agent, read-only, and can't start others.
 
 ## State that survives a stray character
 
@@ -72,4 +84,5 @@ the other way round.
 If a task specifies which model should run it, state the model you're actually running on —
 read from the environment, never inferred — before proceeding. A silently downgraded (or
 upgraded) session is a process bug, not a detail; surface a mismatch immediately rather than
-continuing on the wrong model.
+continuing on the wrong model. Subagents in `.claude/agents/` pin their tier in their
+`model:` field, so work routed through one runs at that tier whatever the session is on.

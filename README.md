@@ -62,9 +62,19 @@ notifier — set `SLACK_WEBHOOK_URL` to use it, unset it's an inert no-op); it s
 `decisions.md` (the decision log that `DESIGN.md` argues for); and — for a fresh directory —
 runs `git init`, makes an initial commit, and sets `origin` to
 `git@github.com:<account>/<project>.git`. The `<account>` is read from *this* skeleton's own
-`origin`, so it follows whoever owns the skeleton rather than a hardcoded name. Upstream
-tracking for `main` is preset too (no network needed), so once you've created the matching repo
-on GitHub the first push is just `git push` — no `-u` required.
+`origin`, so it follows whoever owns the skeleton rather than a hardcoded name.
+
+It then creates that repo on GitHub as a **private** repo with `gh` and pushes `main`, so the
+project's agents (which commit and push every change, per `STANDING.md`) have a working
+upstream from the first commit. Its fallbacks are deliberately conservative:
+
+- **A repo of that name already exists:** it wires the remote but pushes nothing, so it can't
+  write into the wrong repo.
+- **`gh` missing or not logged in, or `--no-github` given:** upstream tracking is preset
+  (no network needed) and the closing message says what to run.
+
+`test.sh` covers all of these against a stub `gh` and local bare repos, so it never touches
+GitHub.
 
 ## Updating the shared guidance
 

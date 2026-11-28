@@ -28,9 +28,32 @@ lists_tool()    { awk -v k="$1:" -v t="$2" '$1==k { sub(/^[^:]*: */, ""); n=spli
                     for (i=1; i<=n; i++) if (a[i]==t) found=1 } END { exit !found }' "$3"; }
 hashtree()      { ( cd "$1" && find . -type f -not -path './.git/*' -exec shasum {} + | sort ); }
 
+
 # Account the bootstrap should derive from THIS skeleton's own origin.
-account="$(git -C "$here" remote get-url origin 2>/dev/null \
+account="$(git -C "$here" config --get remote.origin.url 2>/dev/null \
           | sed -E 's#.*github\.com[:/]([^/]+)/.*#\1#')" || account=""
+
+# GitHub without the network. A stub `gh` on PATH logs its calls and "creates" a repo as a
+# local bare repo; git's insteadOf rewrites git@github.com:<account>/ to that directory, so
+# bootstrap's real `git push` lands there and can be inspected.
+remote="$work/remote"; mkdir -p "$remote" "$work/bin"
+ghlog="$work/gh.log"; : >"$ghlog"
+cat >"$work/bin/gh" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$ghlog"
+case "\$1 \$2" in
+  "auth status") [[ "\${STUB_GH_AUTH:-ok}" == ok ]] ;;
+  "repo view")   [[ -d "$remote/\${3#*/}.git" ]] ;;
+  "repo create") git init -q --bare "$remote/\${3#*/}.git" ;;
+  *)             exit 1 ;;
+esac
+EOF
+chmod +x "$work/bin/gh"
+export PATH="$work/bin:$PATH"
+[[ "$(command -v gh)" == "$work/bin/gh" ]] || { echo "refusing to run: real gh would be used"; exit 1; }
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
+[[ -n "$account" ]] && git config --global url."$remote/".insteadOf "git@github.com:$account/"
+ghcalls() { grep -c -- "$1" "$ghlog" || true; }
 
 echo "== files, substitution, git =="
 dest="$work/skeltest"
@@ -51,9 +74,13 @@ assert_nogrep "no <module> token" '<module>'                 "$dest/pyproject.to
 assert_eq     "git branch main"   "$(git -C "$dest" symbolic-ref --short HEAD)" "main"
 assert_eq     "one commit"        "$(git -C "$dest" rev-list --count HEAD)"     "1"
 if [[ -n "$account" ]]; then
-  assert_eq "git origin" "$(git -C "$dest" remote get-url origin)" "git@github.com:$account/skeltest.git"
+  assert_eq "git origin" "$(git -C "$dest" config --get remote.origin.url)" "git@github.com:$account/skeltest.git"
   assert_eq "upstream remote" "$(git -C "$dest" config --get branch.main.remote)" "origin"
   assert_eq "upstream merge"  "$(git -C "$dest" config --get branch.main.merge)"  "refs/heads/main"
+  assert_eq "gh created it private" "$(ghcalls "repo create $account/skeltest --private")" "1"
+  assert_eq "pushed main to it" "$(git -C "$remote/skeltest.git" rev-parse main 2>/dev/null)" \
+                                "$(git -C "$dest" rev-parse HEAD)"
+  assert_eq "nothing left to push" "$(git -C "$dest" rev-list --count origin/main..HEAD)" "0"
 else
   assert_nogrep "no origin (skeleton has none)" '.' <(git -C "$dest" remote 2>/dev/null)
 fi
@@ -64,6 +91,25 @@ dest2="$work/my-proj"
 assert_grep   "hyphen name"    'name = "my-proj"'              "$dest2/pyproject.toml"
 assert_grep   "underscore pkg" 'packages = \["src/my_proj"\]' "$dest2/pyproject.toml"
 
+if [[ -n "$account" ]]; then
+  echo "== GitHub repo creation: the cases that must NOT create or push =="
+  calls_before="$(wc -l <"$ghlog")"
+  "$boot" --no-github "$work/nogh" >/dev/null
+  assert_eq   "--no-github: gh never called" "$(wc -l <"$ghlog")" "$calls_before"
+  assert_eq   "--no-github: upstream still preset" "$(git -C "$work/nogh" config --get branch.main.remote)" "origin"
+  [[ -d "$remote/nogh.git" ]] && fail "--no-github: no remote repo made" || pass "--no-github: no remote repo made"
+
+  STUB_GH_AUTH=fail "$boot" "$work/noauth" >/dev/null
+  assert_eq   "logged out: no create" "$(ghcalls 'repo create .*/noauth')" "0"
+  assert_eq   "logged out: upstream preset" "$(git -C "$work/noauth" config --get branch.main.remote)" "origin"
+
+  git init -q --bare "$remote/taken.git"
+  out="$("$boot" "$work/taken" 2>&1)"
+  assert_eq   "existing repo: no create" "$(ghcalls 'repo create .*/taken')" "0"
+  assert_eq   "existing repo: nothing pushed" "$(git -C "$remote/taken.git" for-each-ref | wc -l | tr -d ' ')" "0"
+  assert_grep "existing repo: says so" 'ALREADY EXISTS' <(printf '%s' "$out")
+fi
+
 echo "== idempotency / no clobber =="
 before="$(hashtree "$dest")"
 out="$("$boot" "$dest" 2>&1)"
@@ -72,6 +118,7 @@ assert_eq     "contents unchanged" "$after" "$before"
 assert_eq     "skip count 14"      "$(grep -c 'skip (exists)' <<<"$out")" "14"
 assert_grep   "git guard fires"    'already a git repo' <(printf '%s' "$out")
 assert_eq     "still one commit"   "$(git -C "$dest" rev-list --count HEAD)" "1"
+assert_eq     "re-run: no gh repo create" "$(ghcalls "repo create $account/skeltest")" "$([[ -n "$account" ]] && echo 1 || echo 0)"
 
 echo "== --sync scope =="
 # Per-project files must survive --sync; only the shared docs/commands are refreshed.

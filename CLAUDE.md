@@ -54,6 +54,9 @@ the *target* project, free of "copy this verbatim / keep identical across projec
   project this skeleton borrowed a lesson from.** Keep examples and env-var names generic.
   `test.sh` greps for some of this, but it's not exhaustive — check by eye too.
 - After any change here, run `./test.sh` — it must pass before the change is done.
+- **Commit and push every self-contained, coherent change** once `./test.sh` passes, with a
+  message that explains why: the owner reviews through the history, not diffs. This is the
+  same rule as `STANDING.md`'s "Commit and push as you go", which this repo doesn't import.
 
 ## Claude Code behaviour the shared files rely on
 

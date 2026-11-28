@@ -3,6 +3,7 @@
 Rules that govern **every change** here. Project-specific orientation (status, layout,
 constraints) lives in `CLAUDE.md`; design methodology lives in `DESIGN.md` — **read that
 before planning new work.**
+Where `CLAUDE.md` says otherwise for this project, `CLAUDE.md` wins.
 
 ## Environment & tooling
 
@@ -22,6 +23,22 @@ before planning new work.**
 - **Docs are part of "done."** Update `CLAUDE.md` (status *and* reasoning) in the *same* change
   as the code. If a change makes a doc statement false, fix or delete it — never leave it stale.
   A future reader should not have to reconstruct the "why" from a diff.
+
+## Commit and push as you go
+
+The owner works remotely and doesn't read diffs, so the commit history is the review record.
+
+- Commit every self-contained, coherent change as soon as it's done (quality bar green, docs
+  updated), then push it. Don't let finished work sit uncommitted, and don't batch unrelated
+  changes together. If one subject line can't describe it, it's probably two commits.
+- The message stands in for the diff. The subject says what changed. The body says why, and
+  anything the owner would want to know: a trade-off, an accepted limitation, something left
+  for later.
+- Never commit red, and never commit secrets or credentials. Check what you're adding,
+  especially in a public repo. Never force-push or rewrite history that has been pushed.
+- Work on the current branch unless this project says otherwise. If a push fails (no remote,
+  rejected), say so in your report rather than working around it.
+- In your report, list the commits you made (short hash and subject).
 
 ## Tests are a design tool — in this priority order
 

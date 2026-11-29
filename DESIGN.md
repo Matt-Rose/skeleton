@@ -52,6 +52,9 @@ A measurement you can't trust is worse than none — it gives false confidence.
 - **A check that gates a decision starts out report-only.** Until it has been scored against
   past cases whose right answer you already know, let it report but not block or choose. An
   untested gate is a guess with authority.
+- **Split an aggregate by condition before reading it.** A total over mixed conditions can
+  show an effect that lives in only one of them, or hide two that pull in opposite directions.
+  Break it down by the conditions you already know differ before believing what it says.
 
 ## 3. Make comparisons trustworthy
 
@@ -71,8 +74,11 @@ A measurement you can't trust is worse than none — it gives false confidence.
   something, write the rule down first, in terms that apply mechanically to the record you'll
   actually have, so no judgment is left for after you've seen the numbers. Then don't edit
   it: put a line containing `FROZEN:` and the reason near the top of the file, and the edit
-  tools will refuse to change it. For a protocol with several stages, fix every stage before the first one runs, and run
-  the cheapest stage that could settle the question first.
+  tools will refuse to change it. Describe each outcome by what it would mean, not by the one
+  form you picture it taking, and include an explicit "none of these" outcome, so a result
+  nobody anticipated has somewhere to land. For a protocol with several stages, fix every
+  stage before the first one runs, and run the cheapest stage that could settle the question
+  first.
 
 ## 4. Localise, don't guess
 
@@ -80,6 +86,12 @@ When something's wrong, *find out where* by systematic ablation/bisection — kn
 component, or scramble one property, at a time until the residual is pinned to a named cause.
 Guess-and-patch wastes runs and teaches nothing; a clean ablation tells you the exact shape of
 what remains — and sometimes that it isn't worth fixing.
+
+**To ask whether something is used, scramble it rather than remove it.** Taking away an input
+a system was built or tuned around pushes it somewhere it never normally goes, so a change
+shows it is sensitive to the input, not that it relies on what the input says. Substitute
+something realistic that carries no information: the same input shuffled across cases, or
+held at a typical value.
 
 ## 5. Capture knowledge as you go
 

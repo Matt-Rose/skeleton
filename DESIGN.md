@@ -64,7 +64,9 @@ what remains — and sometimes that it isn't worth fixing.
 
 - **Keep a decision log** separate from the status docs — the *why* behind non-obvious choices,
   the debates, and the **knowingly-accepted limitations.** It stops settled questions being
-  re-litigated and stops a future agent from "fixing" a deliberate trade-off.
+  re-litigated and stops a future agent from "fixing" a deliberate trade-off. Keep each entry
+  true *now*: when a decision changes, rewrite its entry and say what overturned the old view,
+  rather than appending a contradiction that a reader of the old entry will never see.
 - **Negative results are results.** Record what you *tried and abandoned* and why ("tried X,
   inert because Y, reverted"). A written-down failed experiment is an asset; a forgotten one
   gets re-run. Some of a mature project's most valuable lines are the dead ends it has already

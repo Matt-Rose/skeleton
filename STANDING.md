@@ -40,6 +40,20 @@ The owner works remotely and doesn't read diffs, so the commit history is the re
   rejected), say so in your report rather than working around it.
 - In your report, list the commits you made (short hash and subject).
 
+## Reviews and what to do with them
+
+`/review-ceremony` and `/replan` run in a read-only reviewer that can't write files. When one
+reports back:
+
+- Save the report unchanged as `reviews/<YYYY-MM-DD>-<review|replan>-<scope>.md`. The newest
+  one of each kind is what the next review means by "since last time", so don't skip this.
+- Apply its outcomes. Write each accept-and-note caveat where the report says. Turn each
+  fix-now finding into work now: the next change, or a work order where this project uses
+  them. Then add an `## Outcomes applied` section to the saved report saying what you did,
+  including any orders you wrote, and commit it.
+- There is no backlog. A finding is fine, noted, or fixed now, never "later".
+- A recommendation (a plan amendment, a costly review) waits for the owner.
+
 ## Tests are a design tool — in this priority order
 
 1. **Architecture forcer.** If something is hard to test — needs monkey-patching, or reaching

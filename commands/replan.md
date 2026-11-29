@@ -19,10 +19,10 @@ from the environment, never inferred — before proceeding.
 
 **Orient first** (you're running without the conversation that asked for this, so the files
 are all you have): the plan/roadmap doc and its goals section (the goals are the fixed point;
-everything else is negotiable), `decisions.md` (the full index, plus everything since the last
-re-plan), `CLAUDE.md`'s implementation status, and the most recent `/review-ceremony`
-findings — an open finding that invalidates a plan item's premise outranks the plan as
-written.
+everything else is negotiable), `decisions.md`, `CLAUDE.md`'s implementation status, and
+the reports in `reviews/`: the newest re-plan (everything since its commit is new to this
+one) and the newest review ceremony. A finding that invalidates a plan
+item's premise outranks the plan as written.
 
 **The ceremony:**
 
@@ -35,10 +35,14 @@ written.
 4. Propose the amendment: concrete plan edits, queue changes (add / re-gate / retire), and the
    next checkpoint.
 
-**Output:** the goals restatement, a per-item verdict (keep / reshape / defer / kill) with a
-one-line reason each, missing/zombie findings, and the proposed amendment as a concrete diff —
-apply only after the plan's owner confirms; this ceremony drafts, it doesn't unilaterally
-rewrite the plan.
+**Output:** start with these lines, filled in, because the report is saved as the record:
+
+    Re-plan: <trigger, or "periodic">
+    Date: <YYYY-MM-DD>    At commit: <short hash of HEAD>    Model: <the model you're running on>
+
+Then the goals restatement, a per-item verdict (keep / reshape / defer / kill) with a
+one-line reason each, missing/zombie findings, and the proposed amendment as a concrete diff. Apply nothing until the plan's owner
+confirms; this ceremony drafts, it doesn't rewrite the plan.
 
 Do not review code correctness here (that's `/review-ceremony`'s job). Do not implement
 anything.

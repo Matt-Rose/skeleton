@@ -20,10 +20,11 @@ from the environment, never inferred — before proceeding.
 
 **Orient from the artifacts alone.** You are running without the conversation that asked
 for this, so you really are fresh to the project. Read `CLAUDE.md`'s
-status paragraph (every claim in it is a prosecution target), `DESIGN.md`, `decisions.md` (the
-full index, plus everything added since the last ceremony), and whatever status/results doc
-this project keeps. If the artifacts don't let you reconstruct the project, that's itself a
-finding — the docs failed their job.
+status paragraph (every claim in it is a prosecution target), `DESIGN.md`, `decisions.md`,
+and whatever status/results doc this project keeps. "Since the last ceremony" means since the
+newest review-ceremony report in `reviews/`: read it, and `git log` from the commit it names.
+If the artifacts don't let you reconstruct the project, that's itself a finding — the docs
+failed their job.
 
 **The ceremony:**
 
@@ -39,22 +40,28 @@ held-out data, from the future); circularity (something judged against the same 
 shaped it); over-generalization from narrow evidence; and claims stated as settled fact that
 are really untested assumptions.
 
-**Materiality floor:** a finding only becomes work if fixing it would change a number, a
-decision, or a documented claim's scope. Everything else — drift, stale cross-references,
-missing caveats that move no conclusion — goes to a backlog, fixed opportunistically. Filing a
-nit is a fine outcome; turning it into a work item is not.
+**Every finding gets exactly one outcome.** There is no backlog: a list of things to fix
+later grows faster than it is fixed, and fixing it in batches introduces errors of its own.
 
-**Review budget:** a given scope (a phase, a milestone) gets one close ceremony, one
-punch-list, and one post-fix verification pass — then that budget is spent. Further review of
-already-settled ground goes to the backlog unless something genuinely new triggers it (an
-incident, a reversal, a number about to be acted on for real).
+- **Fine:** on checking, it doesn't hold, or it moves nothing. Say why in a line and drop it.
+- **Accept and note:** real, but fixing it wouldn't change a number, a decision, or a
+  documented claim's scope. Give the exact caveat and where it goes: on the claim it weakens,
+  in the place that claim is written.
+- **Fix now:** fixing it would change a number, a decision, or a claim's scope. Say what the
+  fix has to establish. It becomes the next piece of work, not a someday item.
 
-**Verdict** (when reviewing something closeable, e.g. a phase or milestone) — end with exactly
+**Review budget:** a given scope (a phase, a milestone) gets one close ceremony and one
+post-fix verification pass, and then that budget is spent. Settled ground isn't reopened
+unless something genuinely new triggers it (an incident, a reversal, a number about to be
+acted on for real).
+
+**Verdict** (when reviewing something closeable, e.g. a phase or milestone) — give exactly
 one, on its own line:
 
 - **CLOSE** — no verified finding falsifies a standing claim. A clean close is a good outcome,
   not a failed review; say so plainly.
-- **CLOSE-WITH-PUNCHLIST** — real findings, but none falsifies a standing claim.
+- **CLOSE-WITH-PUNCHLIST** — real findings, but none falsifies a standing claim. The
+  punchlist is the fix-now and accept-and-note items.
 - **BLOCK** — at least one verified finding falsifies a standing claim or changes a decision.
   Name it.
 
@@ -68,5 +75,13 @@ you can read yourself, say so and recommend `/code-review ultra` to the owner. G
 scope (branch, PR, or paths) and the specific claim it would settle. The owner decides
 whether it's worth the cost.
 
-Do not fix anything here; this is a review, not an implementation pass. End with the single
-assumption whose failure would hurt most, and how to check it.
+**Report shape.** Your report is saved as the record of this ceremony, so start it with these
+lines, filled in:
+
+    Review ceremony: <scope, or "whole project">
+    Date: <YYYY-MM-DD>    At commit: <short hash of HEAD>    Model: <the model you're running on>
+
+Then the assumptions, the findings with their outcomes, the verdict, and last, the single
+assumption whose failure would hurt most and how to check it.
+
+Do not fix anything here; this is a review, not an implementation pass.

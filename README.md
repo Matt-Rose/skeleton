@@ -10,13 +10,14 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `CLAUDE.md.template`     | `CLAUDE.md`           | **Per-project**      | Auto-loaded every turn                      |
 | `STANDING.md`            | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
 | `DESIGN.md`              | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning            |
-| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/work-order`, `/review-ceremony`, `/replan`) |
-| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it), `adjudicator` (work-order escalations) |
+| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/review-ceremony`, `/replan`; `/work-order` from tier 2) |
+| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it); `adjudicator` (work-order escalations, tier 2+) |
 | `hooks/ruff-on-edit.sh`  | `.claude/hooks/ruff-on-edit.sh` | **Shared, verbatim** | PostToolUse hook: ruff-format each edited `.py`, feed lint errors back |
 | `project-settings.json`  | `.claude/settings.json` | **Per-project**    | `pixi run` task allowlist + wires the ruff hook |
 | `pyproject.toml.template`| `pyproject.toml`      | **Per-project**      | Build/pixi/ruff/pyright/pytest config; `<name>`/`<module>` filled from the dir name |
 | `.gitignore`             | `.gitignore`          | **Per-project**      | Python/pixi ignores                         |
 | `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |
+| `LESSONS.md.template`    | `LESSONS.md`          | **Per-project**      | The project's own worked lessons, so `DESIGN.md` can stay general and synced |
 | `scripts/notify_slack.py`| `scripts/notify_slack.py` | **Per-project**  | Standalone Slack-webhook notifier, for long-running jobs |
 
 The split mirrors how the harness loads context: only `CLAUDE.md` is auto-injected, so it
@@ -47,11 +48,29 @@ or `/code-review max`/`ultra` unless the owner asked in the current task, and to
 one with a named scope instead. `test.sh` asserts the frontmatter half of this, so it can't
 quietly regress.
 
+## Project tiers
+
+Every project declares a tier, which decides how much machinery it gets. The definitions
+live in `STANDING.md` ("Project tiers"), so agents downstream read them; in short:
+
+| Tier | Shape | Gets, on top of the tier below |
+|------|-------|--------------------------------|
+| 1 | One agent does it all; a cold review now and then | `STANDING`/`DESIGN`/`LESSONS`/`decisions`, `/review-ceremony`, `/replan`, `reviewer`, hooks |
+| 2 | A long-arc planner hands work orders to fresh executor subagents | `/work-order`, `adjudicator` |
+| 3 | A vision session designs phases; each phase runs as a tier-2 project | (same as tier 2 for now) |
+
+The tier is recorded as a `Project tier: N` line in the project's `CLAUDE.md`, which is
+where agents look for it and where `--sync` reads it back. `bootstrap.sh` asks for it on a
+terminal, takes `--tier N`, and refuses when it has neither, so an agent running it has to
+ask the owner rather than guess. It also refuses a `--tier` that contradicts the
+`CLAUDE.md` line: changing tier is the owner's edit. `/replan` ends with a tier check, so an
+agent can recommend a change when the work outgrows its tier or turns out simpler.
+
 ## Usage
 
 ```bash
-# New project (never overwrites existing files):
-~/src/skeleton/bootstrap.sh /path/to/new-project
+# New project (never overwrites existing files); asks for the tier if you don't pass one:
+~/src/skeleton/bootstrap.sh --tier 2 /path/to/new-project
 
 # Then fill the <…> placeholders in the new CLAUDE.md (and any left in pyproject.toml).
 ```
@@ -85,8 +104,12 @@ projects:
 ~/src/skeleton/bootstrap.sh --sync /path/to/existing-project
 ```
 
-`--sync` overwrites only the shared docs, commands, agents, and hook; it never touches
-`CLAUDE.md`, `decisions.md`, `.claude/settings.json`, or the per-project scripts.
+`--sync` overwrites only the shared docs, commands, agents, and hooks for the project's tier
+(read from its `CLAUDE.md`; pass `--tier N` for a project that predates tiers). It never
+overwrites a per-project file. It does create the per-project guidance files a project is
+missing (`decisions.md`, `LESSONS.md`, `.claude/settings.json`), but leaves `CLAUDE.md`,
+`pyproject.toml` and the rest to the owner. When a project's own `settings.json` doesn't
+wire a shipped hook, it says so, because that merge has to be done by hand.
 
 ## Gotcha
 

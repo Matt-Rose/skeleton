@@ -19,12 +19,12 @@ If this ceremony specifies a model tier, state the model you're actually running
 from the environment, never inferred — before proceeding.
 
 **Orient from the artifacts alone.** You are running without the conversation that asked
-for this, so you really are fresh to the project. Read `CLAUDE.md`'s
-status paragraph (every claim in it is a prosecution target), `DESIGN.md`, `decisions.md`,
-and whatever status/results doc this project keeps. "Since the last ceremony" means since the
-newest review-ceremony report in `reviews/`: read it, and `git log` from the commit it names.
-If the artifacts don't let you reconstruct the project, that's itself a finding — the docs
-failed their job.
+for this, so you really are fresh to the project. Read `CLAUDE.md`'s status paragraph (every
+claim in it is a prosecution target), `DESIGN.md`, `LESSONS.md`, `decisions.md`, and whatever
+status/results doc this project keeps. "Since the last ceremony" means since the newest
+review-ceremony report in `reviews/`: read it, and `git log` from the commit it names. If the
+artifacts don't let you reconstruct the project, that's itself a finding — the docs failed
+their job.
 
 **The ceremony:**
 

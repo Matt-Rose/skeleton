@@ -19,9 +19,9 @@ from the environment, never inferred — before proceeding.
 
 **Orient first** (you're running without the conversation that asked for this, so the files
 are all you have): the plan/roadmap doc and its goals section (the goals are the fixed point;
-everything else is negotiable), `decisions.md`, `CLAUDE.md`'s implementation status, and
-the reports in `reviews/`: the newest re-plan (everything since its commit is new to this
-one) and the newest review ceremony. A finding that invalidates a plan
+everything else is negotiable), `decisions.md`, `CLAUDE.md`'s implementation status and its
+`Project tier:` line, and the reports in `reviews/`: the newest re-plan (everything since its
+commit is new to this one) and the newest review ceremony. A finding that invalidates a plan
 item's premise outranks the plan as written.
 
 **The ceremony:**
@@ -34,6 +34,11 @@ item's premise outranks the plan as written.
    that survives on momentum or sunk cost rather than remaining value.
 4. Propose the amendment: concrete plan edits, queue changes (add / re-gate / retire), and the
    next checkpoint.
+5. Check the tier. Does the project's declared tier (`STANDING.md`, "Project tiers") still
+   fit the work? Say **keep**, or recommend a change with the evidence. Work that no longer
+   fits one session without losing the thread, or orders that keep needing a plan above them,
+   point up. Machinery that sits unused, or orders too small to be worth handing off, point
+   down.
 
 **Output:** start with these lines, filled in, because the report is saved as the record:
 
@@ -41,8 +46,9 @@ item's premise outranks the plan as written.
     Date: <YYYY-MM-DD>    At commit: <short hash of HEAD>    Model: <the model you're running on>
 
 Then the goals restatement, a per-item verdict (keep / reshape / defer / kill) with a
-one-line reason each, missing/zombie findings, and the proposed amendment as a concrete diff. Apply nothing until the plan's owner
-confirms; this ceremony drafts, it doesn't rewrite the plan.
+one-line reason each, missing/zombie findings, the proposed amendment as a concrete diff, and
+the tier verdict. Apply nothing until the plan's owner confirms. This ceremony drafts; it
+doesn't rewrite the plan, and only the owner changes the tier.
 
 Do not review code correctness here (that's `/review-ceremony`'s job). Do not implement
 anything.

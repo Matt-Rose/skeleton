@@ -106,6 +106,23 @@ loop's cost (and the context it burns) grows with how long you wait.
 - Never end a headless run on a question: nobody is there to answer it. Stop, and say plainly
   what you need.
 
+## Project tiers
+
+The `Project tier:` line in `CLAUDE.md` says how much machinery this project's work uses:
+
+- **Tier 1:** one agent does the work, in one long session if need be, with a cold review
+  (`/review-ceremony`) now and then. No work orders.
+- **Tier 2:** a long-arc planner session (Opus or Fable) owns the plan. It writes work orders,
+  hands each to a fresh executor subagent at the model the order names, checks what comes
+  back, and writes the verdict. Code reviews and cold reviews come at regular checkpoints.
+- **Tier 3:** a vision session (Fable) owns the goals and designs phases. Each phase goes to a
+  phase planner (Opus) that runs it as a tier-2 project. Each phase ends with a cold review
+  and, if that calls for one, a re-plan.
+
+Don't change the tier yourself. If the work has outgrown it, or turned out simpler than
+expected, say so with the evidence and recommend a tier; the owner decides. (`/replan` ends
+with this check.)
+
 ## Multi-agent work costs real money
 
 Subagents, workflows, and multi-agent reviews (`/code-review` at `max` or `ultra`) multiply
@@ -114,7 +131,10 @@ project's owner asked for it in the current task, or a file the task points at s
 you think one is warranted, recommend it instead: name the exact scope (paths, branch, PR),
 the question it should answer, and why a single agent isn't enough, and let the owner decide.
 The single-question subagents this project defines in `.claude/agents/` are the exception:
-they run one agent, read-only, and can't start others.
+they run one agent, read-only, and can't start others. So, at tier 2 and 3, are the executor
+and reviewer subagents a planner starts to run work orders: they are the plan, not a fan-out.
+They run one at a time (an executor, with at most a reviewer alongside), each at the model its
+order or its definition names.
 
 When the owner does approve a multi-agent run, keep it bounded: put an explicit model on every
 agent, say how many agents at which models before launching, and keep the count small (well

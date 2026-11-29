@@ -2,14 +2,17 @@
 #
 # Bootstrap a project with the standard agent-guidance files.
 #
-#   ./bootstrap.sh <target-dir>              # set up a new project (never clobbers)
-#   ./bootstrap.sh --no-github <target-dir>  # ...without creating the GitHub repo
-#   ./bootstrap.sh --sync <target-dir>       # re-copy the shared files into an existing project
+#   ./bootstrap.sh [--tier N] <target-dir>              # set up a new project (never clobbers)
+#   ./bootstrap.sh [--tier N] --no-github <target-dir>  # ...without creating the GitHub repo
+#   ./bootstrap.sh [--tier N] --sync <target-dir>       # refresh an existing project's shared files
 #
-# Files:
-#   STANDING.md / DESIGN.md / .claude/{commands,agents,hooks}/*   shared → --sync overwrites them
-#   CLAUDE.md / pyproject.toml / .gitignore / decisions.md /
-#     .claude/settings.json / scripts/notify_slack.py           per-project → only ever created
+# The tier (1, 2 or 3; see STANDING.md "Project tiers") decides which files a project gets.
+# It comes from --tier, else the target's CLAUDE.md "Project tier: N" line, else a prompt on
+# the terminal. With no terminal to ask on, bootstrap refuses rather than guess.
+#
+# Files (each needs a minimum tier; see the manifests below):
+#   shared       STANDING.md, DESIGN.md, .claude/{commands,agents,hooks}/*   --sync overwrites
+#   per-project  CLAUDE.md, pyproject.toml, decisions.md, ...                only ever created
 #
 # For a fresh dir it also runs git init, makes an initial commit, sets origin to
 # git@github.com:<account>/<dir>.git (account read from this skeleton's own origin), and —
@@ -22,39 +25,85 @@ set -euo pipefail
 
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage="usage: bootstrap.sh [--sync | --no-github] <target-dir>"
+usage="usage: bootstrap.sh [--tier 1|2|3] [--sync | --no-github] <target-dir>"
 sync=false
 github=true
+tier_arg=""
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --sync)      sync=true ;;
     --no-github) github=false ;;
+    --tier)      tier_arg="${2:-}"; shift ;;
+    --tier=*)    tier_arg="${1#--tier=}" ;;
     *)           echo "$usage" >&2; exit 2 ;;
   esac
   shift
 done
 dest="${1:?$usage}"
-mkdir -p "$dest"
 
+valid_tier() { [[ "$1" == 1 || "$1" == 2 || "$1" == 3 ]]; }
+if [[ -n "$tier_arg" ]] && ! valid_tier "$tier_arg"; then
+  echo "bootstrap.sh: --tier must be 1, 2 or 3 (got '$tier_arg')" >&2; exit 2
+fi
+
+# --- Resolve the tier: --tier, else the CLAUDE.md line, else ask. -------------------------
+tier_in_claude=""
+if [[ -f "$dest/CLAUDE.md" ]]; then
+  lines="$(sed -nE 's/^Project tier: ([123])([^0-9].*)?$/\1/p' "$dest/CLAUDE.md" | sort -u)"
+  if [[ "$(grep -c . <<<"$lines" || true)" -gt 1 ]]; then
+    echo "bootstrap.sh: $dest/CLAUDE.md has conflicting 'Project tier:' lines; fix it first" >&2
+    exit 2
+  fi
+  tier_in_claude="$lines"
+fi
+if [[ -n "$tier_arg" && -n "$tier_in_claude" && "$tier_arg" != "$tier_in_claude" ]]; then
+  echo "bootstrap.sh: --tier $tier_arg, but $dest/CLAUDE.md says 'Project tier: $tier_in_claude'." >&2
+  echo "  Changing tier is the owner's call: edit that line first if it's really changing." >&2
+  exit 2
+fi
+tier="${tier_arg:-$tier_in_claude}"
+if [[ -z "$tier" ]]; then
+  if [[ -t 0 ]]; then
+    cat >&2 <<'EOF'
+Which tier is this project? (STANDING.md "Project tiers" has the detail)
+  1  one agent does it all: one long session, a cold review now and then
+  2  a long-arc planner hands work orders to fresh executor subagents, with regular reviews
+  3  a vision session designs phases, and each phase runs like a tier-2 project
+EOF
+    read -r -p "Tier [1-3]: " tier
+    valid_tier "$tier" || { echo "bootstrap.sh: tier must be 1, 2 or 3" >&2; exit 2; }
+  else
+    echo "bootstrap.sh: no --tier given, no 'Project tier:' line in $dest/CLAUDE.md, and no" >&2
+    echo "  terminal to ask on. Ask the project's owner which tier it is (1, 2 or 3; see" >&2
+    echo "  STANDING.md 'Project tiers') and re-run with --tier N." >&2
+    exit 2
+  fi
+fi
+
+mkdir -p "$dest"
 name="$(basename "$dest")"   # project name (hyphenated) and...
 module="${name//-/_}"        # ...the importable package under src/
 
-# Shared files: overwrite on --sync, create-if-absent otherwise.
-# (src-relative-path:dest-relative-path — commands/, agents/ and hooks/ live at the top level
-# here but land under .claude/ in a target repo, where Claude Code picks them up.)
+# --- Shared files: overwrite on --sync, create-if-absent otherwise. ----------------------
+# min-tier:src-path:dest-path. commands/, agents/ and hooks/ live at the top level here but
+# land under .claude/ in a target repo, where Claude Code picks them up.
 shared_files=(
-  "STANDING.md:STANDING.md"
-  "DESIGN.md:DESIGN.md"
-  "commands/work-order.md:.claude/commands/work-order.md"
-  "commands/review-ceremony.md:.claude/commands/review-ceremony.md"
-  "commands/replan.md:.claude/commands/replan.md"
-  "agents/reviewer.md:.claude/agents/reviewer.md"
-  "agents/adjudicator.md:.claude/agents/adjudicator.md"
-  "hooks/ruff-on-edit.sh:.claude/hooks/ruff-on-edit.sh"
+  "1:STANDING.md:STANDING.md"
+  "1:DESIGN.md:DESIGN.md"
+  "1:commands/review-ceremony.md:.claude/commands/review-ceremony.md"
+  "1:commands/replan.md:.claude/commands/replan.md"
+  "1:agents/reviewer.md:.claude/agents/reviewer.md"
+  "1:hooks/ruff-on-edit.sh:.claude/hooks/ruff-on-edit.sh"
+  "2:commands/work-order.md:.claude/commands/work-order.md"
+  "2:agents/adjudicator.md:.claude/agents/adjudicator.md"
 )
-for pair in "${shared_files[@]}"; do
-  s="${pair%%:*}"
-  f="${pair##*:}"
+for entry in "${shared_files[@]}"; do
+  min="${entry%%:*}"; rest="${entry#*:}"
+  s="${rest%%:*}"; f="${rest#*:}"
+  if [[ "$min" -gt "$tier" ]]; then
+    [[ -e "$dest/$f" ]] && echo "not part of tier $tier, left as is: $dest/$f"
+    continue
+  fi
   mkdir -p "$(dirname "$dest/$f")"
   if [[ -e "$dest/$f" && "$sync" == false ]]; then
     echo "skip (exists): $dest/$f"
@@ -64,30 +113,45 @@ for pair in "${shared_files[@]}"; do
   fi
 done
 
-if $sync; then
-  echo "Synced shared files into $dest"
-  exit 0
-fi
-
-# Per-project files: only ever create, never clobber.
-create_once() {  # <dest-relative-path> <command that writes the file to stdout>
-  local f="$1"; shift
+# --- Per-project files: only ever create, never clobber. ---------------------------------
+# A file marked "sync" is also created by --sync when it's missing (guidance files an older
+# project may predate); the rest (CLAUDE.md, pyproject.toml, ...) are left to the owner.
+per_project() {  # <min-tier> <sync|nosync> <dest-relative-path> <command writing it to stdout>
+  local min="$1" on_sync="$2" f="$3"; shift 3
+  [[ "$min" -gt "$tier" ]] && return 0
+  [[ "$sync" == true && "$on_sync" != sync ]] && return 0
   if [[ -e "$dest/$f" ]]; then
-    echo "skip (exists): $dest/$f"
+    "$sync" || echo "skip (exists): $dest/$f"
   else
     mkdir -p "$(dirname "$dest/$f")"
     "$@" >"$dest/$f"
     echo "wrote: $dest/$f"
   fi
 }
-create_once CLAUDE.md               cat "$src/CLAUDE.md.template"
-create_once pyproject.toml          sed "s/<name>/$name/g; s/<module>/$module/g" "$src/pyproject.toml.template"
-create_once .gitignore              cat "$src/.gitignore"
-create_once decisions.md            cat "$src/decisions.md.template"
-create_once .claude/settings.json   cat "$src/project-settings.json"
-create_once scripts/notify_slack.py cat "$src/scripts/notify_slack.py"
+per_project 1 nosync CLAUDE.md               sed "s/<tier>/$tier/g" "$src/CLAUDE.md.template"
+per_project 1 nosync pyproject.toml          sed "s/<name>/$name/g; s/<module>/$module/g" "$src/pyproject.toml.template"
+per_project 1 nosync .gitignore              cat "$src/.gitignore"
+per_project 1 sync   decisions.md            cat "$src/decisions.md.template"
+per_project 1 sync   LESSONS.md              cat "$src/LESSONS.md.template"
+per_project 1 sync   .claude/settings.json   cat "$src/project-settings.json"
+per_project 1 nosync scripts/notify_slack.py cat "$src/scripts/notify_slack.py"
 
-# Git: init + initial commit + origin remote (+ private GitHub repo) — unless it's already a repo.
+if $sync; then
+  # settings.json is per-project, so a newer hook can't be wired in for you. Say so.
+  for h in "$src"/hooks/*; do
+    rel=".claude/hooks/$(basename "$h")"
+    if [[ -e "$dest/$rel" ]] && ! grep -q "$rel" "$dest/.claude/settings.json"; then
+      echo "note: $dest/.claude/settings.json doesn't wire $rel; merge it in by hand"
+    fi
+  done
+  if [[ -z "$tier_in_claude" ]]; then
+    echo "note: add the line 'Project tier: $tier' to $dest/CLAUDE.md"
+  fi
+  echo "Synced tier-$tier shared files into $dest"
+  exit 0
+fi
+
+# --- Git: init + initial commit + origin (+ private GitHub repo), unless already a repo. --
 next_step="push when ready: git -C $dest push"
 if git -C "$dest" rev-parse --git-dir >/dev/null 2>&1; then
   echo "skip (already a git repo): $dest"
@@ -133,6 +197,6 @@ else
 fi
 
 echo
-echo "Done. Next:"
+echo "Done (tier $tier). Next:"
 echo "  1. fill the <…> placeholders in $dest/CLAUDE.md"
 echo "  2. $next_step"

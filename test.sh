@@ -57,11 +57,11 @@ ghcalls() { grep -c -- "$1" "$ghlog" || true; }
 
 echo "== files, substitution, git =="
 dest="$work/skeltest"
-"$boot" "$dest" >/dev/null
+"$boot" --tier 2 "$dest" >/dev/null
 agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)
 commands=(.claude/commands/work-order.md .claude/commands/review-ceremony.md
           .claude/commands/replan.md)
-for f in CLAUDE.md STANDING.md DESIGN.md decisions.md pyproject.toml .gitignore \
+for f in CLAUDE.md STANDING.md DESIGN.md decisions.md LESSONS.md pyproject.toml .gitignore \
          "${commands[@]}" "${agents[@]}" .claude/hooks/ruff-on-edit.sh \
          .claude/settings.json scripts/notify_slack.py; do
   assert_file "created $f" "$dest/$f"
@@ -87,24 +87,24 @@ fi
 
 echo "== hyphenated dir -> underscore module =="
 dest2="$work/my-proj"
-"$boot" "$dest2" >/dev/null
+"$boot" --tier 1 "$dest2" >/dev/null
 assert_grep   "hyphen name"    'name = "my-proj"'              "$dest2/pyproject.toml"
 assert_grep   "underscore pkg" 'packages = \["src/my_proj"\]' "$dest2/pyproject.toml"
 
 if [[ -n "$account" ]]; then
   echo "== GitHub repo creation: the cases that must NOT create or push =="
   calls_before="$(wc -l <"$ghlog")"
-  "$boot" --no-github "$work/nogh" >/dev/null
+  "$boot" --tier 1 --no-github "$work/nogh" >/dev/null
   assert_eq   "--no-github: gh never called" "$(wc -l <"$ghlog")" "$calls_before"
   assert_eq   "--no-github: upstream still preset" "$(git -C "$work/nogh" config --get branch.main.remote)" "origin"
   [[ -d "$remote/nogh.git" ]] && fail "--no-github: no remote repo made" || pass "--no-github: no remote repo made"
 
-  STUB_GH_AUTH=fail "$boot" "$work/noauth" >/dev/null
+  STUB_GH_AUTH=fail "$boot" --tier 1 "$work/noauth" >/dev/null
   assert_eq   "logged out: no create" "$(ghcalls 'repo create .*/noauth')" "0"
   assert_eq   "logged out: upstream preset" "$(git -C "$work/noauth" config --get branch.main.remote)" "origin"
 
   git init -q --bare "$remote/taken.git"
-  out="$("$boot" "$work/taken" 2>&1)"
+  out="$("$boot" --tier 1 "$work/taken" 2>&1)"
   assert_eq   "existing repo: no create" "$(ghcalls 'repo create .*/taken')" "0"
   assert_eq   "existing repo: nothing pushed" "$(git -C "$remote/taken.git" for-each-ref | wc -l | tr -d ' ')" "0"
   assert_grep "existing repo: says so" 'ALREADY EXISTS' <(printf '%s' "$out")
@@ -115,14 +115,55 @@ before="$(hashtree "$dest")"
 out="$("$boot" "$dest" 2>&1)"
 after="$(hashtree "$dest")"
 assert_eq     "contents unchanged" "$after" "$before"
-assert_eq     "skip count 14"      "$(grep -c 'skip (exists)' <<<"$out")" "14"
+assert_eq     "skip count 15"      "$(grep -c 'skip (exists)' <<<"$out")" "15"
 assert_grep   "git guard fires"    'already a git repo' <(printf '%s' "$out")
 assert_eq     "still one commit"   "$(git -C "$dest" rev-list --count HEAD)" "1"
 assert_eq     "re-run: no gh repo create" "$(ghcalls "repo create $account/skeltest")" "$([[ -n "$account" ]] && echo 1 || echo 0)"
 
+echo "== tiers =="
+assert_grep   "CLAUDE.md records the tier" '^Project tier: 2$' "$dest/CLAUDE.md"
+assert_nogrep "no <tier> token"            '<tier>'           "$dest/CLAUDE.md"
+# Tier 1 gets the ceremonies but none of the work-order machinery.
+for f in .claude/commands/review-ceremony.md .claude/commands/replan.md \
+         .claude/agents/reviewer.md LESSONS.md; do
+  assert_file "tier 1 has $f" "$dest2/$f"
+done
+for f in .claude/commands/work-order.md .claude/agents/adjudicator.md; do
+  [[ -e "$dest2/$f" ]] && fail "tier 1 lacks $f" || pass "tier 1 lacks $f"
+done
+assert_grep "tier 1 recorded" '^Project tier: 1$' "$dest2/CLAUDE.md"
+"$boot" --tier=3 "$work/t3" >/dev/null
+assert_grep "--tier=N form works" '^Project tier: 3$' "$work/t3/CLAUDE.md"
+for f in "${commands[@]}" "${agents[@]}"; do
+  assert_file "tier 3 has $f" "$work/t3/$f"
+done
+# No tier and no terminal: refuse, tell the agent to ask, and create nothing.
+rc=0; out="$("$boot" "$work/notier" </dev/null 2>&1)" || rc=$?
+assert_eq   "no tier, no tty: refuses" "$rc" "2"
+assert_grep "no tier, no tty: says ask the owner" "Ask the project's owner" <(printf '%s' "$out")
+[[ -e "$work/notier" ]] && fail "no tier, no tty: creates nothing" || pass "no tier, no tty: creates nothing"
+rc=0; "$boot" --tier 4 "$work/badtier" >/dev/null 2>&1 || rc=$?
+assert_eq   "--tier 4 rejected" "$rc" "2"
+# A --tier that contradicts CLAUDE.md is refused: changing tier is the owner's edit.
+before_t="$(hashtree "$dest2")"
+rc=0; out="$("$boot" --tier 2 --sync "$dest2" 2>&1)" || rc=$?
+assert_eq   "tier mismatch refused" "$rc" "2"
+assert_eq   "tier mismatch wrote nothing" "$(hashtree "$dest2")" "$before_t"
+# --sync reads the tier from CLAUDE.md; a project with no tier line needs --tier.
+old="$work/old-proj"; mkdir -p "$old"; printf '# old\n' >"$old/CLAUDE.md"
+rc=0; "$boot" --sync "$old" </dev/null >/dev/null 2>&1 || rc=$?
+assert_eq   "sync without any tier refuses" "$rc" "2"
+out="$("$boot" --sync --tier 1 "$old" 2>&1)"
+assert_grep "sync --tier on untiered project says add the line" "add the line 'Project tier: 1'" <(printf '%s' "$out")
+assert_file "sync creates missing LESSONS.md" "$old/LESSONS.md"
+assert_file "sync creates missing settings.json" "$old/.claude/settings.json"
+[[ -e "$old/pyproject.toml" ]] && fail "sync leaves pyproject.toml to the owner" || pass "sync leaves pyproject.toml to the owner"
+assert_eq   "sync leaves CLAUDE.md alone" "$(cat "$old/CLAUDE.md")" "# old"
+
 echo "== --sync scope =="
 # Per-project files must survive --sync; only the shared docs/commands are refreshed.
-per_project=(CLAUDE.md decisions.md pyproject.toml .gitignore .claude/settings.json scripts/notify_slack.py)
+per_project=(CLAUDE.md decisions.md LESSONS.md pyproject.toml .gitignore .claude/settings.json
+             scripts/notify_slack.py)
 keep_before="$(for f in "${per_project[@]}"; do shasum "$dest/$f"; done)"
 printf '\nlocal edit\n' >>"$dest/STANDING.md"          # prove --sync overwrites it back
 printf '\nlocal edit\n' >>"$dest/.claude/commands/work-order.md"
@@ -145,6 +186,8 @@ for tok in verbatim skeleton Wiring; do
   assert_nogrep "DESIGN lacks '$tok'"   "$tok" "$dest/DESIGN.md"
 done
 assert_nogrep "CLAUDE lacks 'skeleton'" "skeleton" "$dest/CLAUDE.md"
+assert_nogrep "LESSONS lacks 'skeleton'" "skeleton" "$dest/LESSONS.md"
+assert_nogrep "decisions lacks 'skeleton'" "skeleton" "$dest/decisions.md"
 assert_nogrep "CLAUDE lacks 'Starter'"  "Starter"  "$dest/CLAUDE.md"
 for f in "${commands[@]}" "${agents[@]}" .claude/hooks/ruff-on-edit.sh; do
   assert_nogrep "$f lacks 'skeleton'" "skeleton" "$dest/$f"

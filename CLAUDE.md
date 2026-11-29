@@ -22,6 +22,7 @@ not for editing the skeleton).
 | `pyproject.toml.template` | Per-project `pyproject.toml`; `<name>`/`<module>` filled by bootstrap. |
 | `.gitignore`           | Copied verbatim into new projects.                               |
 | `decisions.md.template`| Seeds each project's decision log.                               |
+| `LESSONS.md.template`  | Seeds each project's lessons file (worked examples stay out of DESIGN.md). |
 | `scripts/notify_slack.py` | Per-project Slack-webhook notifier, copied once, never synced.|
 
 ## Guiding principle
@@ -39,8 +40,12 @@ the *target* project, free of "copy this verbatim / keep identical across projec
   of them, downstream projects need re-propagation: `bootstrap.sh --sync <project>`.
 - `bootstrap.sh` contract: shared files (`STANDING.md`, `DESIGN.md`, `commands/*.md`,
   `agents/*.md`, `hooks/*`) overwrite on `--sync`; per-project files (`CLAUDE.md`,
-  `decisions.md`, `pyproject.toml`, `.gitignore`, `.claude/settings.json`,
+  `decisions.md`, `LESSONS.md`, `pyproject.toml`, `.gitignore`, `.claude/settings.json`,
   `scripts/notify_slack.py`) are only ever created, never clobbered.
+- **Every file has a minimum tier** in `bootstrap.sh`'s manifests. A new shared file goes in
+  `shared_files` with its tier, and a new per-project file gets a `per_project` line; add it
+  to `test.sh`'s file lists too. The tier definitions themselves live in `STANDING.md`
+  ("Project tiers"), since agents downstream need them. `README.md` has the summary table.
 - **Cost guard is a contract.** Every shipped agent bars `Agent` and `Workflow` and pins a
   `model:`; no shipped command or agent may start a fan-out on its own initiative. `test.sh`
   enforces the frontmatter. A previous project ran an unguarded multi-agent run that

@@ -87,6 +87,8 @@ what remains — and sometimes that it isn't worth fixing.
   re-litigated and stops a future agent from "fixing" a deliberate trade-off. Keep each entry
   true *now*: when a decision changes, rewrite its entry and say what overturned the old view,
   rather than appending a contradiction that a reader of the old entry will never see.
+- **Lessons specific to this project go in `LESSONS.md`**: the worked examples behind these
+  principles, and the traps too particular to generalise. This file stays general.
 - **Negative results are results.** Record what you *tried and abandoned* and why ("tried X,
   inert because Y, reverted"). A written-down failed experiment is an asset; a forgotten one
   gets re-run. Some of a mature project's most valuable lines are the dead ends it has already

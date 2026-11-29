@@ -13,8 +13,8 @@ not for editing the skeleton).
 | `test.sh`              | Regression test for the skeleton — run it after any change here. |
 | `STANDING.md`          | Shared operational rules, copied verbatim, synced with `--sync`. |
 | `DESIGN.md`            | Shared design methodology, copied verbatim, synced with `--sync`.|
-| `commands/*.md`        | Shared slash commands (review/replan; phase-plan/run-orders/work-order from tier 2), copied to `.claude/commands/`, synced. |
-| `agents/*.md`          | Shared subagents (`reviewer`; `executor`, `adjudicator` from tier 2), copied to `.claude/agents/`, synced. |
+| `commands/*.md`        | Shared slash commands (review/replan; phase-plan/run-orders/work-order from tier 2; phase-close at 3), copied to `.claude/commands/`, synced. |
+| `agents/*.md`          | Shared subagents (`reviewer`; `executor`, `adjudicator` from tier 2; `phase-reviewer` at 3), copied to `.claude/agents/`, synced. |
 | `hooks/*.sh`           | Shared hooks (ruff on edit, check before commit, frozen-file guard), copied to `.claude/hooks/`, synced. |
 | `project-settings.json`| Per-project `.claude/settings.json` (allowlist + hook wiring), created once. A new hook must be wired here too. |
 | `probe.sh`             | Opt-in live probes of the Claude Code behaviour the above relies on. Not copied. |
@@ -24,6 +24,7 @@ not for editing the skeleton).
 | `decisions.md.template`| Seeds each project's decision log.                               |
 | `LESSONS.md.template`  | Seeds each project's lessons file (worked examples stay out of DESIGN.md). |
 | `work-order*.md.template` | Tier 2+: the work-order format (`work-orders/TEMPLATE.md`) and queue overview (`00-INDEX.md`). |
+| `phase-brief.md.template` | Tier 3: the phase brief (`phases/TEMPLATE.md`). |
 | `scripts/notify_slack.py` | Per-project Slack-webhook notifier, copied once, never synced.|
 
 ## Guiding principle
@@ -80,6 +81,8 @@ control. Re-run after upgrading Claude Code, and update this list if anything ch
 - **A forked command runs at the agent's pinned `model:`**, not the session's. With the session
   on haiku and the agent on sonnet, it reported `claude-sonnet-5-5`. (Croesus had learned
   that an Agent-tool fork ignores model overrides; that's a different mechanism.)
+- **`model: fable` works in agent frontmatter**: a forked command into a fable-pinned agent
+  reported `claude-fable-5-2` (checked by hand on 2026-11-29, not in `probe.sh`).
 - **The Agent tool's `model:` override beats an agent's pinned `model:`.** With an agent
   pinned to sonnet, passing `model: haiku` ran it at haiku, and the control with no override
   ran at sonnet. `/run-orders` relies on this to run each order at its Grade.

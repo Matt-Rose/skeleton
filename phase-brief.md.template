@@ -1,0 +1,52 @@
+# Phase NN — <name>
+
+Status: planning
+
+<!--
+The vision session writes this brief, and it is the whole handoff: the phase planner (a fresh
+session, normally Opus) is pointed at this file, not at any conversation, so it must stand
+alone. Copy to phases/NN-slug.md, fill every <…>, and delete this comment.
+  Status   planning | running | closed. The planner sets running; applying /phase-close's
+           CLOSE sets closed.
+Each work order the planner writes for this phase carries a `Phase: NN` line under its
+`Gate:` line, so the phase's orders can be found.
+-->
+
+## Deliverable
+
+<What exists at the end of this phase that doesn't now, and the evidence that will show it.
+Name the evidence now, before any work starts (DESIGN.md §1).>
+
+## Premises
+
+<What this phase takes as given, each tagged [derived] (it follows from the code or the
+arithmetic) or [measured: <where the result lives>]. If the phase finds one false, that is a
+stop, not a detail.>
+
+## Constraints
+
+<Budget, models, data, time: whatever the phase must work within.>
+
+## Decided
+
+<Decisions the vision session has already made for this phase, with reasons. The planner
+doesn't reopen these.>
+
+## Delegated
+
+<Decisions left to the phase planner, with the vision session's recommendation where it has
+one.>
+
+## Reserved
+
+<Decisions the planner must bring back to the vision session or the owner instead of making.>
+
+## Do not
+
+<What's out of scope for this phase.>
+
+## Phase-end report
+
+<!-- The phase planner, when the phase's queue is done: what was delivered against the
+Deliverable, which premises held, what changed, and what the next phase should know. Then
+run /phase-close. -->

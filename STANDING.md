@@ -47,10 +47,10 @@ The owner works remotely and doesn't read diffs, so the commit history is the re
 
 ## Reviews and what to do with them
 
-`/review-ceremony` and `/replan` run in a read-only reviewer that can't write files. When one
-reports back:
+`/review-ceremony`, `/replan` and `/phase-close` run in a read-only reviewer that can't write
+files. When one reports back:
 
-- Save the report unchanged as `reviews/<YYYY-MM-DD>-<review|replan>-<scope>.md`. The newest
+- Save the report unchanged as `reviews/<YYYY-MM-DD>-<review|replan|phase-close>-<scope>.md`. The newest
   one of each kind is what the next review means by "since last time", so don't skip this.
 - Apply its outcomes. Write each accept-and-note caveat where the report says. Turn each
   fix-now finding into work now: the next change, or a work order where this project uses
@@ -119,9 +119,10 @@ The `Project tier:` line in `CLAUDE.md` says how much machinery this project's w
   (`/phase-plan`), hands each to a fresh `executor` subagent at the model the order names
   (`/run-orders`), checks what comes back, and writes the verdict. Each order's commits get a
   `/code-review`, and each phase ends with `/review-ceremony`.
-- **Tier 3:** a vision session (Fable) owns the goals and designs phases. Each phase goes to a
-  phase planner (Opus) that runs it as a tier-2 project. Each phase ends with a cold review
-  and, if that calls for one, a re-plan.
+- **Tier 3:** a vision session (Fable) owns the goals and designs phases, each written as a
+  brief in `phases/`. The brief is the whole handoff to the phase's planner (Opus), which
+  runs the phase as a tier-2 project. Each phase ends with `/phase-close`: a cold review of
+  the phase against its brief, then a re-plan of what follows.
 
 Don't change the tier yourself. If the work has outgrown it, or turned out simpler than
 expected, say so with the evidence and recommend a tier; the owner decides. (`/replan` ends

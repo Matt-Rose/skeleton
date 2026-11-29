@@ -59,7 +59,8 @@ echo "== files, substitution, git =="
 dest="$work/skeltest"
 "$boot" --tier 2 "$dest" >/dev/null
 agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md .claude/agents/executor.md)
-readonly_agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)
+readonly_agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)  # + tier 3's below
+tier3_only=(.claude/commands/phase-close.md .claude/agents/phase-reviewer.md phases/TEMPLATE.md)
 hooks=(.claude/hooks/ruff-on-edit.sh .claude/hooks/check-before-commit.sh
        .claude/hooks/frozen-guard.sh)
 commands=(.claude/commands/work-order.md .claude/commands/review-ceremony.md
@@ -142,10 +143,27 @@ for f in "${tier2_only[@]}"; do
   [[ -e "$dest2/$f" ]] && fail "tier 1 lacks $f" || pass "tier 1 lacks $f"
 done
 assert_grep "tier 1 recorded" '^Project tier: 1$' "$dest2/CLAUDE.md"
-"$boot" --tier=3 "$work/t3" >/dev/null
-assert_grep "--tier=N form works" '^Project tier: 3$' "$work/t3/CLAUDE.md"
-for f in "${commands[@]}" "${agents[@]}"; do
-  assert_file "tier 3 has $f" "$work/t3/$f"
+for f in "${tier3_only[@]}"; do
+  [[ -e "$dest/$f" ]] && fail "tier 2 lacks $f" || pass "tier 2 lacks $f"
+done
+t3="$work/t3"
+"$boot" --tier=3 "$t3" >/dev/null
+assert_grep "--tier=N form works" '^Project tier: 3$' "$t3/CLAUDE.md"
+for f in "${commands[@]}" "${agents[@]}" "${tier3_only[@]}" work-orders/TEMPLATE.md; do
+  assert_file "tier 3 has $f" "$t3/$f"
+done
+for f in .claude/commands/phase-close.md; do
+  a="$(sed -n 's/^agent: *//p' "$t3/$f")"
+  assert_grep "$f forks into agent '$a', which exists" "^name: $a\$" "$t3/.claude/agents/$a.md"
+done
+f=.claude/agents/phase-reviewer.md
+for tool in Agent Workflow Edit Write; do
+  lists_tool disallowedTools "$tool" "$t3/$f" && pass "$f bars $tool" || fail "$f bars $tool"
+done
+assert_grep "$f pins a model" '^model: [a-z]' "$t3/$f"
+for f in "${tier3_only[@]}"; do
+  assert_nogrep "$f lacks 'skeleton'" "skeleton" "$t3/$f"
+  head -n 5 "$t3/$f" | grep -q 'FROZEN:' && fail "$f isn't frozen by accident" || pass "$f isn't frozen by accident"
 done
 # No tier and no terminal: refuse, tell the agent to ask, and create nothing.
 rc=0; out="$("$boot" "$work/notier" </dev/null 2>&1)" || rc=$?

@@ -41,6 +41,9 @@ those, or report them, first. New orders built on an unexplained failure inherit
   holds back the order's own dependents only.
 - **Fix the decision rule before the run.** Any order that measures something says, in `Done
   when`, how the result will be judged, in terms that apply mechanically (`DESIGN.md` §3).
+- **At tier 3**, the brief's Decided and Do-not sections bind every order, and anything it
+  Reserves becomes a stop, not a `Your call`. Give each order a `Phase: NN` line under its
+  `Gate:` line, and set the brief's `Status:` to `running`.
 - **Grade** is the cheapest model that will do it well. Fully specified, mechanical work:
   `sonnet` (or `haiku`). Work that needs judgment you couldn't settle in advance: `opus`, or
   settle more of it.

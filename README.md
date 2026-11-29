@@ -10,8 +10,8 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `CLAUDE.md.template`     | `CLAUDE.md`           | **Per-project**      | Auto-loaded every turn                      |
 | `STANDING.md`            | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
 | `DESIGN.md`              | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning            |
-| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/review-ceremony`, `/replan`; from tier 2, `/phase-plan`, `/run-orders`, `/work-order`) |
-| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it); from tier 2, `executor` (runs one work order) and `adjudicator` (escalations) |
+| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/review-ceremony`, `/replan`; from tier 2, `/phase-plan`, `/run-orders`, `/work-order`; at tier 3, `/phase-close`) |
+| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it); from tier 2, `executor` (runs one work order) and `adjudicator` (escalations); at tier 3, `phase-reviewer` |
 | `hooks/ruff-on-edit.sh`  | `.claude/hooks/ruff-on-edit.sh` | **Shared, verbatim** | PostToolUse hook: ruff-format each edited `.py`, feed lint errors back |
 | `hooks/check-before-commit.sh` | `.claude/hooks/…` | **Shared, verbatim** | PreToolUse hook: `pixi run check` before any `git commit`; red blocks it |
 | `hooks/frozen-guard.sh`  | `.claude/hooks/…`     | **Shared, verbatim** | PreToolUse hook: the edit tools refuse files with a `FROZEN:` line near the top |
@@ -21,6 +21,7 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |
 | `LESSONS.md.template`    | `LESSONS.md`          | **Per-project**      | The project's own worked lessons, so `DESIGN.md` can stay general and synced |
 | `work-order.md.template`, `work-orders-index.md.template` | `work-orders/TEMPLATE.md`, `work-orders/00-INDEX.md` | **Per-project** (tier 2+) | The order format the planner greps, and the queue's overview |
+| `phase-brief.md.template` | `phases/TEMPLATE.md` | **Per-project** (tier 3) | The brief that is the whole handoff from the vision session to a phase planner |
 | `scripts/notify_slack.py`| `scripts/notify_slack.py` | **Per-project**  | Standalone Slack-webhook notifier, for long-running jobs |
 
 The split mirrors how the harness loads context: only `CLAUDE.md` is auto-injected, so it
@@ -62,7 +63,7 @@ live in `STANDING.md` ("Project tiers"), so agents downstream read them; in shor
 |------|-------|--------------------------------|
 | 1 | One agent does it all; a cold review now and then | `STANDING`/`DESIGN`/`LESSONS`/`decisions`, `/review-ceremony`, `/replan`, `reviewer`, hooks |
 | 2 | A long-arc planner hands work orders to fresh executor subagents | `/phase-plan`, `/run-orders`, `/work-order`, `executor`, `adjudicator`, `work-orders/` |
-| 3 | A vision session designs phases; each phase runs as a tier-2 project | (same as tier 2 for now) |
+| 3 | A vision session designs phases; each phase runs as a tier-2 project | `phases/` briefs, `/phase-close`, `phase-reviewer` (Fable) |
 
 The tier is recorded as a `Project tier: N` line in the project's `CLAUDE.md`, which is
 where agents look for it and where `--sync` reads it back. `bootstrap.sh` asks for it on a

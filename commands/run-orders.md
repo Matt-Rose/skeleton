@@ -41,8 +41,9 @@ and write the verdict. Starting those executors is what this project's tier is f
 
 **Stop** when what was asked is done, at any question about goals or scope, when something you
 verified contradicts a standing claim, or when the queue is empty. When a phase's queue
-empties, run `/review-ceremony` on that phase, and save and apply its report as
-`STANDING.md` says, before planning the next phase.
+empties, review it before planning the next phase, and save and apply the report as
+`STANDING.md` says. At tier 3, that means writing the brief's Phase-end report and running
+`/phase-close`; otherwise, `/review-ceremony` scoped to the phase.
 
 **Report to the owner** in plain language: what got done, what you checked and how, anything
 that changed a standing claim or decision, what's next, and anything waiting on them. Name

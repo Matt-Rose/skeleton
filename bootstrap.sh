@@ -101,6 +101,8 @@ shared_files=(
   "2:commands/run-orders.md:.claude/commands/run-orders.md"
   "2:agents/executor.md:.claude/agents/executor.md"
   "2:agents/adjudicator.md:.claude/agents/adjudicator.md"
+  "3:commands/phase-close.md:.claude/commands/phase-close.md"
+  "3:agents/phase-reviewer.md:.claude/agents/phase-reviewer.md"
 )
 for entry in "${shared_files[@]}"; do
   min="${entry%%:*}"; rest="${entry#*:}"
@@ -142,6 +144,7 @@ per_project 1 sync   .claude/settings.json   cat "$src/project-settings.json"
 per_project 1 nosync scripts/notify_slack.py cat "$src/scripts/notify_slack.py"
 per_project 2 sync   work-orders/00-INDEX.md cat "$src/work-orders-index.md.template"
 per_project 2 sync   work-orders/TEMPLATE.md cat "$src/work-order.md.template"
+per_project 3 sync   phases/TEMPLATE.md      cat "$src/phase-brief.md.template"
 
 if $sync; then
   # settings.json is per-project, so a newer hook can't be wired in for you. Say so.

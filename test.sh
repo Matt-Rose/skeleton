@@ -193,20 +193,42 @@ echo "== --sync scope =="
 per_project=(CLAUDE.md decisions.md LESSONS.md pyproject.toml .gitignore .claude/settings.json
              scripts/notify_slack.py work-orders/00-INDEX.md work-orders/TEMPLATE.md)
 keep_before="$(for f in "${per_project[@]}"; do shasum "$dest/$f"; done)"
-printf '\nlocal edit\n' >>"$dest/STANDING.md"          # prove --sync overwrites it back
+# An old shipped copy is safe to overwrite: plant the first committed STANDING.md.
+first="$(git -C "$here" log --format=%H --diff-filter=A -- STANDING.md | tail -n1)"
+if [[ -n "$first" ]]; then
+  git -C "$here" show "$first:STANDING.md" >"$dest/STANDING.md"
+  out="$("$boot" --sync "$dest" 2>&1)"
+  assert_grep "old shipped copy: updated" "updated: $dest/STANDING.md" <(printf '%s' "$out")
+  assert_eq   "old shipped copy: reset from source" \
+              "$(shasum <"$dest/STANDING.md")" "$(shasum <"$here/STANDING.md")"
+  assert_grep "identical files reported unchanged" "unchanged: $dest/DESIGN.md" <(printf '%s' "$out")
+else
+  echo "  skip (skeleton has no git history to compare against)"
+fi
+# Local edits (matching no shipped version) make --sync refuse, and write nothing at all.
+git -C "$here" show "${first:-HEAD}:STANDING.md" >"$dest/STANDING.md" 2>/dev/null || true
 printf '\nlocal edit\n' >>"$dest/.claude/commands/work-order.md"
 printf '\nlocal edit\n' >>"$dest/.claude/agents/reviewer.md"
-"$boot" --sync "$dest" >/dev/null
+before_sync="$(hashtree "$dest")"
+rc=0; out="$("$boot" --sync "$dest" 2>&1)" || rc=$?
+assert_eq   "local edits: sync refuses" "$rc" "1"
+assert_grep "local edits: names work-order.md" "local edits: $dest/.claude/commands/work-order.md" <(printf '%s' "$out")
+assert_grep "local edits: names reviewer.md" "local edits: $dest/.claude/agents/reviewer.md" <(printf '%s' "$out")
+assert_nogrep "local edits: old copy isn't called an edit" "local edits: $dest/STANDING.md" <(printf '%s' "$out")
+assert_eq   "local edits: nothing written, not even the safe file" "$(hashtree "$dest")" "$before_sync"
+# --force overwrites them.
+"$boot" --sync --force "$dest" >/dev/null
 keep_after="$(for f in "${per_project[@]}"; do shasum "$dest/$f"; done)"
 assert_eq   "per-project files untouched" "$keep_after" "$keep_before"
-assert_eq   "STANDING reset from source" \
-            "$(shasum <"$dest/STANDING.md")" "$(shasum <"$here/STANDING.md")"
-assert_eq   "work-order.md reset from source" \
+assert_eq   "--force: work-order.md reset from source" \
             "$(shasum <"$dest/.claude/commands/work-order.md")" \
             "$(shasum <"$here/commands/work-order.md")"
-assert_eq   "reviewer.md reset from source" \
+assert_eq   "--force: reviewer.md reset from source" \
             "$(shasum <"$dest/.claude/agents/reviewer.md")" \
             "$(shasum <"$here/agents/reviewer.md")"
+assert_eq   "STANDING reset from source" \
+            "$(shasum <"$dest/STANDING.md")" "$(shasum <"$here/STANDING.md")"
+[[ -x "$dest/.claude/hooks/ruff-on-edit.sh" ]] && pass "hooks stay executable after sync" || fail "hooks stay executable after sync"
 
 echo "== provenance-free copied docs =="
 for tok in verbatim skeleton Wiring; do

@@ -103,8 +103,8 @@ GitHub.
 
 ## Updating the shared guidance
 
-Edit `STANDING.md` / `DESIGN.md` / `commands/*.md` here, then push the change into existing
-projects:
+Edit `STANDING.md` / `DESIGN.md` / `commands/*.md` / `agents/*.md` / `hooks/*` here, then push
+the change into existing projects:
 
 ```bash
 ~/src/skeleton/bootstrap.sh --sync /path/to/existing-project
@@ -113,9 +113,23 @@ projects:
 `--sync` overwrites only the shared docs, commands, agents, and hooks for the project's tier
 (read from its `CLAUDE.md`; pass `--tier N` for a project that predates tiers). It never
 overwrites a per-project file. It does create the per-project guidance files a project is
-missing (`decisions.md`, `LESSONS.md`, `.claude/settings.json`), but leaves `CLAUDE.md`,
-`pyproject.toml` and the rest to the owner. When a project's own `settings.json` doesn't
-wire a shipped hook, it says so, because that merge has to be done by hand.
+missing (`decisions.md`, `LESSONS.md`, `.claude/settings.json`, and the tier's templates),
+but leaves `CLAUDE.md`, `pyproject.toml` and the rest to the owner. When a project's own
+`settings.json` doesn't wire a shipped hook, it says so, because that merge has to be done
+by hand.
+
+**It refuses to overwrite local edits.** Before writing anything, it compares each shared
+file in the project with every version of that file this skeleton has ever committed. A file
+that matches one is an old shipped copy and is safe to replace. A file that matches none has
+local edits, and then `--sync` lists them and writes nothing at all. `--force` overrides
+that.
+
+For a project with local edits, run **`/sync-project <path>`** in a session here. That command
+lives in this repo's own `.claude/commands/` and is never copied. It has an agent do the
+merge the way you'd merge a pull request: classify each local change (project knowledge to
+move into `LESSONS.md`/`CLAUDE.md`/`decisions.md`, an improvement worth bringing back here,
+superseded, or a deliberate override to record in `CLAUDE.md`), move things, sync, merge
+the hook wiring, check, commit, push, and report.
 
 ## Gotcha
 

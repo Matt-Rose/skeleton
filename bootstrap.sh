@@ -5,6 +5,11 @@
 #   ./bootstrap.sh [--tier N] <target-dir>              # set up a new project (never clobbers)
 #   ./bootstrap.sh [--tier N] --no-github <target-dir>  # ...without creating the GitHub repo
 #   ./bootstrap.sh [--tier N] --sync <target-dir>       # refresh an existing project's shared files
+#   ./bootstrap.sh --sync --force <target-dir>          # ...overwriting local edits too
+#
+# --sync refuses, writing nothing, if any shared file in the target has local edits: content
+# that matches no version of that file this skeleton has ever committed. Those need merging
+# by hand (or the skeleton's /sync-project command, which does that merge with an agent).
 #
 # The tier (1, 2 or 3; see STANDING.md "Project tiers") decides which files a project gets.
 # It comes from --tier, else the target's CLAUDE.md "Project tier: N" line, else a prompt on
@@ -25,14 +30,16 @@ set -euo pipefail
 
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage="usage: bootstrap.sh [--tier 1|2|3] [--sync | --no-github] <target-dir>"
+usage="usage: bootstrap.sh [--tier 1|2|3] [--sync [--force] | --no-github] <target-dir>"
 sync=false
+force=false
 github=true
 tier_arg=""
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --sync)      sync=true ;;
     --no-github) github=false ;;
+    --force)     force=true ;;
     --tier)      tier_arg="${2:-}"; shift ;;
     --tier=*)    tier_arg="${1#--tier=}" ;;
     *)           echo "$usage" >&2; exit 2 ;;
@@ -104,6 +111,40 @@ shared_files=(
   "3:commands/phase-close.md:.claude/commands/phase-close.md"
   "3:agents/phase-reviewer.md:.claude/agents/phase-reviewer.md"
 )
+
+# Every blob this skeleton has ever committed at <src-path>, following renames. A target file
+# matching one of these is an old shipped copy, so overwriting it loses nothing.
+shipped_blobs() {
+  git -C "$src" log --all --no-abbrev --format= --raw --follow -- "$1" 2>/dev/null \
+    | awk '/^:/ { print $3; print $4 }'
+}
+has_local_edits() {  # <src-path> <dest-path>
+  cmp -s "$src/$1" "$dest/$2" && return 1
+  shipped_blobs "$1" | grep -qx "$(git hash-object "$dest/$2")" && return 1
+  return 0
+}
+
+if $sync; then
+  conflicts=()
+  for entry in "${shared_files[@]}"; do
+    min="${entry%%:*}"; rest="${entry#*:}"; s="${rest%%:*}"; f="${rest#*:}"
+    [[ "$min" -le "$tier" && -e "$dest/$f" ]] || continue
+    has_local_edits "$s" "$f" && conflicts+=("$f")
+  done
+  if [[ "${#conflicts[@]}" -gt 0 ]]; then
+    if $force; then
+      for f in "${conflicts[@]}"; do echo "overwriting local edits (--force): $dest/$f"; done
+    else
+      for f in "${conflicts[@]}"; do
+        echo "local edits: $dest/$f (matches no version this skeleton ever shipped)" >&2
+      done
+      echo "Refusing to sync: nothing was written. Move what those edits hold somewhere" >&2
+      echo "project-owned first (LESSONS.md, CLAUDE.md, decisions.md), or re-run with --force." >&2
+      exit 1
+    fi
+  fi
+fi
+
 for entry in "${shared_files[@]}"; do
   min="${entry%%:*}"; rest="${entry#*:}"
   s="${rest%%:*}"; f="${rest#*:}"
@@ -114,9 +155,12 @@ for entry in "${shared_files[@]}"; do
   mkdir -p "$(dirname "$dest/$f")"
   if [[ -e "$dest/$f" && "$sync" == false ]]; then
     echo "skip (exists): $dest/$f"
+  elif [[ -e "$dest/$f" ]] && cmp -s "$src/$s" "$dest/$f"; then
+    echo "unchanged: $dest/$f"
   else
+    [[ -e "$dest/$f" ]] && verb=updated || verb=wrote
     cp "$src/$s" "$dest/$f"
-    echo "wrote: $dest/$f"
+    echo "$verb: $dest/$f"
   fi
 done
 

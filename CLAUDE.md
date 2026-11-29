@@ -18,6 +18,7 @@ not for editing the skeleton).
 | `hooks/*.sh`           | Shared hooks (ruff on edit, check before commit, frozen-file guard), copied to `.claude/hooks/`, synced. |
 | `project-settings.json`| Per-project `.claude/settings.json` (allowlist + hook wiring), created once. A new hook must be wired here too. |
 | `probe.sh`             | Opt-in live probes of the Claude Code behaviour the above relies on. Not copied. |
+| `.claude/commands/sync-project.md` | `/sync-project <path>`: agent-run merge of the shared files into one downstream project. This repo's own; not copied. |
 | `CLAUDE.md.template`   | Per-project `CLAUDE.md` starter (has `<…>` placeholders).         |
 | `pyproject.toml.template` | Per-project `pyproject.toml`; `<name>`/`<module>` filled by bootstrap. |
 | `.gitignore`           | Copied verbatim into new projects.                               |
@@ -39,11 +40,15 @@ the *target* project, free of "copy this verbatim / keep identical across projec
 
 - `STANDING.md`, `DESIGN.md`, `commands/*.md`, and `agents/*.md` are **domain-agnostic** — keep them short and
   domain-neutral (they apply to ML, networking, home automation, anything). After editing any
-  of them, downstream projects need re-propagation: `bootstrap.sh --sync <project>`.
+  of them, downstream projects need re-propagation: `/sync-project <project>` (or
+  `bootstrap.sh --sync <project>` when it has no local edits).
 - `bootstrap.sh` contract: shared files (`STANDING.md`, `DESIGN.md`, `commands/*.md`,
   `agents/*.md`, `hooks/*`) overwrite on `--sync`; per-project files (`CLAUDE.md`,
   `decisions.md`, `LESSONS.md`, `pyproject.toml`, `.gitignore`, `.claude/settings.json`,
-  `scripts/notify_slack.py`) are only ever created, never clobbered.
+  `scripts/notify_slack.py`) are only ever created, never clobbered. `--sync` refuses,
+  writing nothing, when a shared file in the target matches no version ever committed here
+  (local edits); `--force` overrides. So **commit a change here before syncing it out**, or
+  the next sync can't recognise the copy it wrote.
 - **Every file has a minimum tier** in `bootstrap.sh`'s manifests. A new shared file goes in
   `shared_files` with its tier, and a new per-project file gets a `per_project` line; add it
   to `test.sh`'s file lists too. The tier definitions themselves live in `STANDING.md`

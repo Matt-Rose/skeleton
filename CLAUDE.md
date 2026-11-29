@@ -73,7 +73,7 @@ the *target* project, free of "copy this verbatim / keep identical across projec
 
 ## Claude Code behaviour the shared files rely on
 
-Verified with `./probe.sh` on 2026-11-28, Claude Code 2.1.332. Each probe has a negative
+Verified with `./probe.sh` on 2026-11-28 and 29, Claude Code 2.1.332. Each probe has a negative
 control. Re-run after upgrading Claude Code, and update this list if anything changes.
 
 - **`context: fork` + `agent: <name>` works in `.claude/commands/*.md`**, not just in skills.
@@ -114,6 +114,31 @@ control. Re-run after upgrading Claude Code, and update this list if anything ch
 - **The project PostToolUse hook fires on Write** and reformats the file (it did so even in
   that untrusted folder, headless). `test.sh` drives the script directly; `probe.sh` checks
   the wiring.
+
+- **`SendMessage` wakes a finished subagent with its context intact** (probed 2026-11-29). A
+  worker read a token from a file, deleted the file and finished; messaged afterwards, it
+  gave the token back without a tool call, and a new worker couldn't. `/run-orders` answers
+  a stopped executor this way. Two things to know. `SendMessage` is a deferred tool in `-p`,
+  so the model loads it with ToolSearch first. And the reply is not the tool's result: the
+  agent resumes in the background, and its answer arrives as a notification that starts
+  another turn. In stream-json that means a second `result` event, so read the last one
+  (its `total_cost_usd` is cumulative).
+- **Project PreToolUse hooks apply to a subagent's tool calls** (probed 2026-11-29): the
+  `FROZEN:` guard refused an Edit made inside a subagent, and the same subagent's Edit of
+  an unmarked file landed. So the guards cover what an executor does.
+- **A background Bash command a subagent starts is killed when that subagent finishes**, and
+  a job detached into its own session survives (probed 2026-11-29). The harness marks the
+  background task killed a few tens of milliseconds before the subagent completes, while
+  the main session carries on. A detached job (`start_new_session=True`) outlived the
+  subagent and, in a separate hand run, the whole CLI. A shell `nohup ... &` inside a
+  foreground call also survived, so `STANDING.md`'s sentence is worded for the Bash tool's
+  own background mode. This is why "headless `-p` waits for background commands" (above)
+  doesn't carry over to subagents: there is nothing left to wait for.
+- Pitfalls when probing from inside a Claude Code session: the session exports
+  `CLAUDECODE`, `CLAUDE_CODE_*` and friends, which `cc()` now strips; the user's shell
+  aliases still reach a probe's Bash tool (an aliased `rm -i` prompts, so use `rm -f`); and
+  a run can come back with an empty transcript, which the probes report as INCONCLUSIVE.
+  Run that probe again before believing it.
 
 Not probed, taken from the docs: `background: false` is needed so a forked command returns
 its result to the caller (forked skills default to background). `/code-review ultra` runs

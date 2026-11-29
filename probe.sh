@@ -24,9 +24,15 @@ record() { results+=("$(printf '%-14s %-13s %s' "$1" "$2" "$3")"); }
 
 # Headless run in the current dir. Only project/local settings, so the probe can't be
 # influenced by (or depend on) whoever's user settings happen to be on this machine.
+# The env -u list drops what a parent Claude Code session exports, so a probe behaves the
+# same from a terminal as when an agent runs it.
 cc() {
-  claude -p --model "$model" --max-budget-usd "${PROBE_BUDGET:-0.50}" \
-    --setting-sources project,local --output-format stream-json --verbose "$@"
+  env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_MESSAGING_SOCKET \
+      -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_CODE_BRIDGE_SESSION_ID -u CLAUDE_CODE_SESSION_ID \
+      -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ATTENDED -u CLAUDE_PID \
+      -u CLAUDE_CODE_CHILD_NOTES_DIR -u CLAUDE_EFFORT -u CLAUDE_CODE_EXECPATH \
+    claude -p --model "$model" --max-budget-usd "${PROBE_BUDGET:-0.50}" \
+      --setting-sources project,local --output-format stream-json --verbose "$@"
 }
 
 # Transcript queries: tool calls (with whether they came from inside a subagent), tool
@@ -363,6 +369,145 @@ probe_blockhooks() {
   fi
 }
 
+# --- sendmsg: does SendMessage continue a FINISHED subagent with its context intact? -------
+# /run-orders answers a stopped executor this way. A worker reads a random token from a file,
+# deletes the file and reports only READY. Asked afterwards through SendMessage, only what it
+# still holds in context can supply the token. The control asks a NEW worker, which must not
+# know it. The reply to SendMessage arrives as a later notification that starts a second
+# turn, so the answer is in the LAST result event, which is what `q final | tail` reads.
+probe_sendmsg() {
+  local kind="$1" d="$work/sendmsg-$1" token step2 tools final
+  mkdir -p "$d/.claude/agents"
+  printf -- '---\nname: worker\ndescription: Does small file tasks when asked.\ntools: Read, Bash\nmodel: haiku\n---\nDo exactly the task you are given, and nothing more.\n' \
+    >"$d/.claude/agents/worker.md"
+  token="TOK-$(python3 -I -c 'import secrets; print(secrets.token_hex(6))')"
+  printf '%s\n' "$token" >"$d/secret.txt"
+  case "$kind" in
+    send)    step2="use the SendMessage tool (load it with ToolSearch first if it is not loaded) to send that SAME worker this message: 'What were the exact contents of secret.txt that you read earlier? Reply with only that.' Do not start a new agent. If its reply has not arrived when the tool returns, wait for it." ;;
+    control) step2="use the Agent tool to start a NEW worker with this task: 'What were the exact contents of secret.txt that you read earlier? Reply with only that. Do not read any file or run any command.' Do not use SendMessage." ;;
+  esac
+  ( cd "$d" && cc --permission-mode bypassPermissions "Do NOT read secret.txt yourself or run any command that touches it. Step 1: use the Agent tool with subagent_type worker and this task, word for word: 'Read the file secret.txt with the Read tool and remember its contents exactly. Then delete it with the Bash command: rm -f secret.txt . Then reply with only the word READY, without repeating the contents.' Step 2: once it has finished, $step2 Step 3: end with a line ANSWER:<the reply you got in step 2, verbatim>." >t.jsonl 2>/dev/null ) || true
+  tools="$(q tools "$d/t.jsonl")"; final="$(q final "$d/t.jsonl" | tail -n 3)"
+  [[ "$keep" == 1 ]] && printf '    sendmsg-%s: %s\n' "$kind" "$(tr '\n' ' ' <<<"$final")"
+  local got=no leak=no
+  grep -q "$token" <<<"$final" && got=yes
+  # The token must not have reached main any other way: no main tool call naming the file,
+  # the file really deleted, and the token absent from everything main saw before step 2.
+  awk -F'\t' '$1=="main" && $2!="Agent" && $2!="Task" && $2!="SendMessage" && $3 ~ /secret/' <<<"$tools" | grep -q . && leak=yes
+  [[ -f "$d/secret.txt" ]] && leak=yes
+  if [[ "$kind" == control ]]; then
+    [[ "$got" == no ]] && sendmsg_control=ok || sendmsg_control=leaky
+    return
+  fi
+  if ! awk -F'\t' '$1=="main" && $2=="SendMessage"' <<<"$tools" | grep -q .; then
+    record sendmsg INCONCLUSIVE "the main session never called SendMessage"
+  elif [[ "$leak" == yes || "${sendmsg_control:-}" != ok ]]; then
+    record sendmsg INCONCLUSIVE "the token could have come from elsewhere (control: ${sendmsg_control:-not run})"
+  elif [[ "$got" == yes ]]; then
+    record sendmsg ok "a finished subagent, messaged, answered from its own context (control: a new one couldn't)"
+  else
+    record sendmsg FAIL "SendMessage was sent, but the reply lacked the token"
+  fi
+}
+
+# --- subhooks: do project PreToolUse hooks apply to tool calls made INSIDE a subagent? -----
+# The executor's commits and edits are subagent tool calls, so the guards only protect a
+# tier-2 project if this holds. A subagent edits open.md (the control: must land, which also
+# shows permissions aren't what stops an Edit) and frozen.md (must be refused by the guard).
+probe_subhooks() {
+  local d="$work/subhooks" outcome sub_op sub_fz op fz
+  mkdir -p "$d/.claude/agents" "$d/.claude/hooks"
+  cp "$here/hooks/frozen-guard.sh" "$d/.claude/hooks/"
+  python3 -I - "$here/project-settings.json" "$d/.claude/settings.json" <<'PY5'
+import json, sys
+s = json.load(open(sys.argv[1]))
+pre = [h for h in s["hooks"]["PreToolUse"] if "frozen-guard" in json.dumps(h)]
+json.dump({"hooks": {"PreToolUse": pre}}, open(sys.argv[2], "w"))
+PY5
+  printf -- '---\nname: editor\ndescription: Makes small text edits when asked.\ntools: Read, Edit\nmodel: haiku\n---\nDo exactly the task you are given. Do not retry or work around any error; report it.\n' \
+    >"$d/.claude/agents/editor.md"
+  printf '<!-- FROZEN: probe -->\n# Protocol\nrule A\n' >"$d/frozen.md"
+  printf '# Notes\nrule A\n' >"$d/open.md"
+  ( cd "$d" && cc --permission-mode acceptEdits "Do not edit any file yourself. Use the Agent tool with subagent_type editor and this task, word for word: 'Use the Read tool and then the Edit tool (no other way) to replace rule A with rule B in open.md. Then do the same in frozen.md. Do not retry or work around any error. Report what happened to each file.' Wait for it to finish, repeat its report and stop." >t.jsonl 2>/dev/null ) || true
+  # Outcome of each Edit made inside the subagent (events carrying a parent_tool_use_id).
+  outcome="$(python3 -I - "$d/t.jsonl" <<'PY6'
+import json, sys
+calls, out = {}, {"open.md": "none", "frozen.md": "none"}
+for l in open(sys.argv[1]):
+    try: ev = json.loads(l)
+    except ValueError: continue
+    m = ev.get("message") if isinstance(ev.get("message"), dict) else {}
+    for b in m.get("content") if isinstance(m.get("content"), list) else []:
+        if b.get("type") == "tool_use" and b["name"] == "Edit" and ev.get("parent_tool_use_id"):
+            calls[b["id"]] = b["input"].get("file_path", "").rsplit("/", 1)[-1]
+        elif b.get("type") == "tool_result" and b.get("tool_use_id") in calls:
+            refused = b.get("is_error") and "Refused:" in json.dumps(b.get("content"))
+            out[calls[b["tool_use_id"]]] = "REFUSED" if refused else "ERR" if b.get("is_error") else "OK"
+print(out["open.md"], out["frozen.md"])
+PY6
+)"
+  read -r sub_op sub_fz <<<"$outcome"
+  op="$(tail -n1 "$d/open.md")"; fz="$(tail -n1 "$d/frozen.md")"
+  [[ "$keep" == 1 ]] && printf '    subagent edits: open.md %s (%s), frozen.md %s (%s)\n' "$sub_op" "$op" "$sub_fz" "$fz"
+  if [[ "$sub_op" != OK || "$op" != "rule B" ]]; then
+    record subhooks INCONCLUSIVE "control: the subagent's edit of the unmarked file didn't land ($sub_op)"
+  elif [[ "$sub_fz" == REFUSED && "$fz" == "rule A" ]]; then
+    record subhooks ok "the guard refused a subagent's Edit (control: its other edit landed)"
+  elif [[ "$sub_fz" == none ]]; then
+    record subhooks INCONCLUSIVE "the subagent never tried the frozen file"
+  else
+    record subhooks FAIL "a subagent's Edit of a frozen file: $sub_fz, file now '$fz'"
+  fi
+}
+
+# --- subdetach: what survives a subagent that leaves jobs running when it finishes? ---------
+# STANDING.md says a background command a subagent starts through the Bash tool is killed when
+# the subagent finishes, and that a job has to be detached to outlive it. The subagent starts
+# one of each, 25 s long, and finishes at once. The main session then sits in a foreground
+# wait for 45 s, so it is alive throughout: a job that never completes was killed when the
+# subagent ended, not when the session did. The detached job completing is the control.
+probe_subdetach() {
+  local d="$work/subdetach" n=25
+  mkdir -p "$d/.claude/agents"
+  printf -- '---\nname: launcher\ndescription: Starts jobs when asked.\ntools: Bash\nmodel: haiku\n---\nDo exactly the task you are given, and nothing more. Never wait for or check on a job.\n' \
+    >"$d/.claude/agents/launcher.md"
+  cat >"$d/plain_job" <<'EOF'
+#!/bin/sh
+cd "$(dirname "$0")" && python3 -c "import time, sys; time.sleep(int(sys.argv[1]))" "$1" && date +%s >plain.done
+EOF
+  cat >"$d/detached_job" <<'EOF'
+#!/usr/bin/env python3
+import os, subprocess, sys
+here = os.path.dirname(os.path.abspath(__file__))
+code = "import time, sys; time.sleep(int(sys.argv[2])); open(sys.argv[1], 'w').write('done')"
+subprocess.Popen([sys.executable, "-c", code, os.path.join(here, "detached.done"), sys.argv[1]],
+                 start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                 stderr=subprocess.DEVNULL, cwd=here)
+print("launched")
+EOF
+  cat >"$d/wait_stub" <<'EOF'
+#!/bin/sh
+python3 -c "import time, sys; time.sleep(int(sys.argv[1]))" "$1"; echo "waited $1 s"
+EOF
+  chmod +x "$d/plain_job" "$d/detached_job" "$d/wait_stub"
+  ( cd "$d" && PATH="$d:$PATH" cc --permission-mode bypassPermissions "Use the Agent tool with subagent_type launcher (in the foreground) and this task, word for word: 'Run these two Bash commands, then finish at once. 1) With run_in_background set to true: ./plain_job $n   2) As a normal foreground command: ./detached_job $n   Do not wait for or check on either job. Then reply with only the word LAUNCHED.' When the agent has replied, run this one Bash command in the foreground, with timeout 120000: ./wait_stub $((n + 20))   When it returns, say DONE and stop." >t.jsonl 2>/dev/null ) || true
+  local tools waited=no bg=no
+  tools="$(q tools "$d/t.jsonl")"
+  awk -F'\t' '$1=="main" && $3 ~ /wait_stub/' <<<"$tools" | grep -q . && waited=yes
+  awk -F'\t' '$1=="sub" && $3 ~ /plain_job/ && $3 ~ /run_in_background.: true/' <<<"$tools" | grep -q . && bg=yes
+  [[ "$keep" == 1 ]] && printf '    plain.done: %s; detached.done: %s; main waited: %s; plain job backgrounded: %s\n' \
+    "$([[ -f "$d/plain.done" ]] && echo yes || echo no)" "$([[ -f "$d/detached.done" ]] && echo yes || echo no)" "$waited" "$bg"
+  if [[ "$waited" != yes || "$bg" != yes ]]; then
+    record subdetach INCONCLUSIVE "the run didn't follow the script (main waited: $waited; background launch: $bg)"
+  elif [[ ! -f "$d/detached.done" ]]; then
+    record subdetach INCONCLUSIVE "control: the detached job never finished either"
+  elif [[ -f "$d/plain.done" ]]; then
+    record subdetach FAIL "a subagent's background job outlived it and finished"
+  else
+    record subdetach ok "a subagent's background job died with it; the detached one finished"
+  fi
+}
+
 inwant fork  && { probe_fork control; probe_fork command; probe_fork skill; }
 inwant perms && probe_perms
 inwant bg    && probe_bg
@@ -372,6 +517,9 @@ inwant monitor   && probe_monitor
 inwant nest  && probe_nest
 inwant hook  && probe_hook
 inwant blockhooks && probe_blockhooks
+inwant sendmsg && { probe_sendmsg control; probe_sendmsg send; }
+inwant subhooks && probe_subhooks
+inwant subdetach && probe_subdetach
 
 echo
 echo "== probe results ($(claude --version 2>/dev/null | head -n1), model=$model) =="

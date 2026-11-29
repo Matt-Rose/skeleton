@@ -40,7 +40,8 @@ had a skeleton in its past.
 `CLAUDE.md` (this repo's own) orients an agent *maintaining the skeleton*; `test.sh` is its
 regression test — run it after any change here. `probe.sh` is different: it checks the
 *Claude Code* behaviour the shared files rely on (forked commands, agent tool restrictions,
-headless background waits, permission-rule syntax, the hooks firing and blocking) against the real CLI, so it
+headless background waits, permission-rule syntax, the hooks firing and blocking, messaging a
+finished subagent, hooks and background jobs inside subagents) against the real CLI, so it
 costs a little and is opt-in. Run it after a Claude Code upgrade.
 
 ## Cost guard

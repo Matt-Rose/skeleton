@@ -70,7 +70,8 @@ A measurement you can't trust is worse than none — it gives false confidence.
 - **Fix decision rules before the run, and make them mechanical.** If a result will decide
   something, write the rule down first, in terms that apply mechanically to the record you'll
   actually have, so no judgment is left for after you've seen the numbers. Then don't edit
-  it. For a protocol with several stages, fix every stage before the first one runs, and run
+  it: put a line containing `FROZEN:` and the reason near the top of the file, and the edit
+  tools will refuse to change it. For a protocol with several stages, fix every stage before the first one runs, and run
   the cheapest stage that could settle the question first.
 
 ## 4. Localise, don't guess

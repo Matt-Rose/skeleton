@@ -94,6 +94,8 @@ shared_files=(
   "1:commands/replan.md:.claude/commands/replan.md"
   "1:agents/reviewer.md:.claude/agents/reviewer.md"
   "1:hooks/ruff-on-edit.sh:.claude/hooks/ruff-on-edit.sh"
+  "1:hooks/check-before-commit.sh:.claude/hooks/check-before-commit.sh"
+  "1:hooks/frozen-guard.sh:.claude/hooks/frozen-guard.sh"
   "2:commands/work-order.md:.claude/commands/work-order.md"
   "2:agents/adjudicator.md:.claude/agents/adjudicator.md"
 )

@@ -59,14 +59,18 @@ echo "== files, substitution, git =="
 dest="$work/skeltest"
 "$boot" --tier 2 "$dest" >/dev/null
 agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)
+hooks=(.claude/hooks/ruff-on-edit.sh .claude/hooks/check-before-commit.sh
+       .claude/hooks/frozen-guard.sh)
 commands=(.claude/commands/work-order.md .claude/commands/review-ceremony.md
           .claude/commands/replan.md)
 for f in CLAUDE.md STANDING.md DESIGN.md decisions.md LESSONS.md pyproject.toml .gitignore \
-         "${commands[@]}" "${agents[@]}" .claude/hooks/ruff-on-edit.sh \
+         "${commands[@]}" "${agents[@]}" "${hooks[@]}" \
          .claude/settings.json scripts/notify_slack.py; do
   assert_file "created $f" "$dest/$f"
 done
-[[ -x "$dest/.claude/hooks/ruff-on-edit.sh" ]] && pass "hook is executable" || fail "hook is executable"
+for h in "${hooks[@]}"; do
+  [[ -x "$dest/$h" ]] && pass "$h is executable" || fail "$h is executable"
+done
 assert_grep   "pyproject name"    'name = "skeltest"'        "$dest/pyproject.toml"
 assert_grep   "pyproject package" 'packages = \["src/skeltest"\]' "$dest/pyproject.toml"
 assert_nogrep "no <name> token"   '<name>'                   "$dest/pyproject.toml"
@@ -115,7 +119,7 @@ before="$(hashtree "$dest")"
 out="$("$boot" "$dest" 2>&1)"
 after="$(hashtree "$dest")"
 assert_eq     "contents unchanged" "$after" "$before"
-assert_eq     "skip count 15"      "$(grep -c 'skip (exists)' <<<"$out")" "15"
+assert_eq     "skip count 17"      "$(grep -c 'skip (exists)' <<<"$out")" "17"
 assert_grep   "git guard fires"    'already a git repo' <(printf '%s' "$out")
 assert_eq     "still one commit"   "$(git -C "$dest" rev-list --count HEAD)" "1"
 assert_eq     "re-run: no gh repo create" "$(ghcalls "repo create $account/skeltest")" "$([[ -n "$account" ]] && echo 1 || echo 0)"
@@ -189,14 +193,42 @@ assert_nogrep "CLAUDE lacks 'skeleton'" "skeleton" "$dest/CLAUDE.md"
 assert_nogrep "LESSONS lacks 'skeleton'" "skeleton" "$dest/LESSONS.md"
 assert_nogrep "decisions lacks 'skeleton'" "skeleton" "$dest/decisions.md"
 assert_nogrep "CLAUDE lacks 'Starter'"  "Starter"  "$dest/CLAUDE.md"
-for f in "${commands[@]}" "${agents[@]}" .claude/hooks/ruff-on-edit.sh; do
+for f in "${commands[@]}" "${agents[@]}" "${hooks[@]}"; do
   assert_nogrep "$f lacks 'skeleton'" "skeleton" "$dest/$f"
 done
 
 echo "== .claude wiring =="
 python3 -m json.tool "$dest/.claude/settings.json" >/dev/null 2>&1 \
   && pass "settings.json is valid JSON" || fail "settings.json is valid JSON"
-assert_grep "settings.json wires the ruff hook" '.claude/hooks/ruff-on-edit.sh' "$dest/.claude/settings.json"
+for h in "${hooks[@]}"; do
+  assert_grep "settings.json wires $h" "$h" "$dest/.claude/settings.json"
+done
+# None of the shipped files may freeze itself by carrying the marker near its top.
+for f in "${commands[@]}" "${agents[@]}" "${hooks[@]}" STANDING.md DESIGN.md LESSONS.md; do
+  head -n 5 "$dest/$f" | grep -q 'FROZEN:' && fail "$f isn't frozen by accident" || pass "$f isn't frozen by accident"
+done
+
+echo "== frozen-file guard =="
+guard="$dest/.claude/hooks/frozen-guard.sh"
+gev() { printf '{"tool_name":"%s","tool_input":{"%s":"%s"}}' "$1" "$2" "$3"; }
+run_guard() { CLAUDE_PROJECT_DIR="$dest" "$guard" <<<"$(gev "$@")" 2>"$work/guard.err"; }
+printf '# Protocol\n<!-- FROZEN: fixed before run 1 -->\nrule\n' >"$dest/protocol.md"
+printf '# Notes\nnot frozen\n' >"$dest/notes.md"
+{ printf 'l1\nl2\nl3\nl4\nl5\nl6\n'; echo 'FROZEN: too far down to count'; } >"$dest/late.md"
+rc=0; run_guard Edit file_path "$dest/protocol.md" || rc=$?
+assert_eq   "guard: frozen file refused (exit 2)" "$rc" "2"
+assert_grep "guard: says why" 'fixed before run 1' "$work/guard.err"
+rc=0; run_guard Write file_path "$dest/protocol.md" || rc=$?
+assert_eq   "guard: Write refused too" "$rc" "2"
+rc=0; run_guard NotebookEdit notebook_path "$dest/protocol.md" || rc=$?
+assert_eq   "guard: NotebookEdit refused too" "$rc" "2"
+rc=0; run_guard Edit file_path "$dest/notes.md" || rc=$?
+assert_eq   "guard: unmarked file allowed" "$rc" "0"
+rc=0; run_guard Edit file_path "$dest/late.md" || rc=$?
+assert_eq   "guard: marker below line 5 ignored" "$rc" "0"
+rc=0; run_guard Write file_path "$dest/new-file.md" || rc=$?
+assert_eq   "guard: new file allowed" "$rc" "0"
+rm -f "$dest/protocol.md" "$dest/notes.md" "$dest/late.md"
 # Every forked command must name an agent that exists, under the name it declares.
 for f in "${commands[@]}"; do
   a="$(sed -n 's/^agent: *//p' "$dest/$f")"
@@ -257,6 +289,40 @@ if [[ "${SKEL_TEST_PIXI:-1}" != 0 ]] && command -v pixi >/dev/null 2>&1; then
   rc=0; run_hook "$bare" "$bare/m.py" || rc=$?
   assert_eq "hook: no-op without pixi env" "$rc:$(cat "$bare/m.py")" "0:x=1;y=[1,2 ,3]"
   rm -f "$py"
+
+  # The pre-commit check: only commits trigger it, and a red check blocks them.
+  chk="$dest/.claude/hooks/check-before-commit.sh"
+  bev() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"; }
+  run_chk() { CLAUDE_PROJECT_DIR="$dest" "$chk" <<<"$(bev "$1")" 2>"$work/chk.err"; }
+  rc=0; run_chk 'git commit -m green' || rc=$?
+  assert_eq "check hook: green commit allowed" "$rc" "0"
+  printf 'def test_red() -> None:\n    assert False\n' >"$dest/test/unit/test_red.py"
+  rc=0; run_chk 'git -C . commit -qm red' || rc=$?
+  assert_eq   "check hook: red commit blocked (exit 2)" "$rc" "2"
+  assert_grep "check hook: shows the failure" 'test_red' "$work/chk.err"
+  rc=0; run_chk 'git status && ls' || rc=$?
+  assert_eq "check hook: non-commit ignored even when red" "$rc" "0"
+  rc=0; CLAUDE_PROJECT_DIR="$bare" "$chk" <<<"$(bev 'git commit -m x')" 2>/dev/null || rc=$?
+  assert_eq "check hook: no-op without pixi env" "$rc" "0"
+  rm -f "$dest/test/unit/test_red.py"
+
+  # notify_slack --watch: the wait and the posted text, with a fake clock.
+  if ( cd "$dest" && .pixi/envs/default/bin/python - <<'PY'
+import importlib.util, pathlib, tempfile
+spec = importlib.util.spec_from_file_location("n", "scripts/notify_slack.py")
+n = importlib.util.module_from_spec(spec); spec.loader.exec_module(n)
+d = pathlib.Path(tempfile.mkdtemp()); f = d / "run.status"
+now = [0.0]
+def sleep(s):
+    now[0] += s
+    if now[0] >= 60: f.write_text("exit 0\n")
+assert n.wait_for(f, 30, None, sleep, lambda: now[0]) and now[0] == 60
+assert n.watch_text(f, "run finished", True) == "run finished\nexit 0"
+g = d / "never"; now[0] = 0.0
+assert not n.wait_for(g, 30, 90, lambda s: now.__setitem__(0, now[0] + s), lambda: now[0])
+assert n.watch_text(g, None, False) == f"gave up waiting for {g}"
+PY
+  ); then pass "notify_slack --watch waits, then posts the file"; else fail "notify_slack --watch"; fi
 else
   echo "  skip (pixi unavailable or SKEL_TEST_PIXI=0)"
 fi

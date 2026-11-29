@@ -36,6 +36,9 @@ The owner works remotely and doesn't read diffs, so the commit history is the re
   for later.
 - Stage files by explicit path, not `git add -A` or `git add .`, so a commit holds only what
   you meant, and nothing another session left in the tree.
+- `pixi run check` runs automatically before every `git commit` and blocks it if red. It
+  sees the tree as it was before that Bash call, so make your edits and the commit in
+  separate calls.
 - Never commit red, and never commit secrets or credentials. Check what you're adding,
   especially in a public repo. Never force-push or rewrite history that has been pushed.
 - Work on the current branch unless this project says otherwise. If a push fails (no remote,

@@ -15,8 +15,8 @@ not for editing the skeleton).
 | `DESIGN.md`            | Shared design methodology, copied verbatim, synced with `--sync`.|
 | `commands/*.md`        | Shared slash commands (work-order/review/replan), copied to `.claude/commands/`, synced with `--sync`. |
 | `agents/*.md`          | Shared subagents (`reviewer`, `adjudicator`), copied to `.claude/agents/`, synced. |
-| `hooks/ruff-on-edit.sh`| Shared PostToolUse hook, copied to `.claude/hooks/`, synced.     |
-| `project-settings.json`| Per-project `.claude/settings.json` (allowlist + hook wiring), created once. |
+| `hooks/*.sh`           | Shared hooks (ruff on edit, check before commit, frozen-file guard), copied to `.claude/hooks/`, synced. |
+| `project-settings.json`| Per-project `.claude/settings.json` (allowlist + hook wiring), created once. A new hook must be wired here too. |
 | `probe.sh`             | Opt-in live probes of the Claude Code behaviour the above relies on. Not copied. |
 | `CLAUDE.md.template`   | Per-project `CLAUDE.md` starter (has `<…>` placeholders).         |
 | `pyproject.toml.template` | Per-project `pyproject.toml`; `<name>`/`<module>` filled by bootstrap. |
@@ -95,6 +95,9 @@ control. Re-run after upgrading Claude Code, and update this list if anything ch
   that untrusted folder, headless). `test.sh` drives the script directly; `probe.sh` checks
   the wiring.
 
+Not probed, taken from the docs: a PreToolUse hook that exits 2 blocks the tool call and
+shows its stderr to Claude (`test.sh` checks the two PreToolUse scripts exit 2 when they
+should, not that Claude Code then blocks).
 Not probed, taken from the docs: `background: false` is needed so a forked command returns
 its result to the caller (forked skills default to background). `/code-review ultra` runs
 in the cloud, is billed per review, and has a launch dialog showing the estimate. Claude

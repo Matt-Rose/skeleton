@@ -13,7 +13,9 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/review-ceremony`, `/replan`; `/work-order` from tier 2) |
 | `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it); `adjudicator` (work-order escalations, tier 2+) |
 | `hooks/ruff-on-edit.sh`  | `.claude/hooks/ruff-on-edit.sh` | **Shared, verbatim** | PostToolUse hook: ruff-format each edited `.py`, feed lint errors back |
-| `project-settings.json`  | `.claude/settings.json` | **Per-project**    | `pixi run` task allowlist + wires the ruff hook |
+| `hooks/check-before-commit.sh` | `.claude/hooks/…` | **Shared, verbatim** | PreToolUse hook: `pixi run check` before any `git commit`; red blocks it |
+| `hooks/frozen-guard.sh`  | `.claude/hooks/…`     | **Shared, verbatim** | PreToolUse hook: the edit tools refuse files with a `FROZEN:` line near the top |
+| `project-settings.json`  | `.claude/settings.json` | **Per-project**    | `pixi run` task allowlist + wires the three hooks |
 | `pyproject.toml.template`| `pyproject.toml`      | **Per-project**      | Build/pixi/ruff/pyright/pytest config; `<name>`/`<module>` filled from the dir name |
 | `.gitignore`             | `.gitignore`          | **Per-project**      | Python/pixi ignores                         |
 | `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |

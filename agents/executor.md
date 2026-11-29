@@ -28,8 +28,9 @@ a gap in the order, and you report it.
   Commit and push each coherent step. Never force-push.
 - Don't start a job in the background and then finish: anything you background dies when
   you do. Run smoke tests in the foreground with an explicit timeout. If the order needs a job
-  that outlives you, follow `STANDING.md`'s "Long-running / background work" and report
-  where its status file is.
+  that outlives you, follow `STANDING.md`'s "Long-running / background work": launch it
+  detached, then finish with `OUTCOME: STOPPED`, saying what is running and where its status
+  file is. The planner waits for it and messages you when it has finished.
 - Save anything expensive to recompute before you finish.
 - Yours to write: code, tests, results files, and the order's `Status:` line, Notes and
   Outcome. The planner's, not yours: `decisions.md`, the status claims in `CLAUDE.md`, and
@@ -42,6 +43,12 @@ other form.
 
 **Messages while you work.** The planner may send a correction or an amendment. Treat it as
 part of the order: record it in the order's Notes (what changed, and why), then follow it.
+
+**If you are continued after stopping or being cut off**, don't trust your memory of what you
+did. Check `git status`, `git log` and your output files first: did the commit land, did the
+run you remember actually write its results? Carry on from what you can verify. If you can't
+tell where things stand, say so and finish `STOPPED`; don't repeat a step that can't safely
+be run twice.
 
 **Your final message is your report**, in the shape `work-order.md` gives, ending with the
 outcome line. The planner will act on it without being able to ask you anything first.

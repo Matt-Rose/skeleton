@@ -89,8 +89,9 @@ of question, and guessing at it is worse than asking.
 A background task lives only as long as the session that started it, and how long that is
 depends on how the session runs. A headless run (`claude -p`) waits a bounded time for
 background work the *main* session started (10 minutes by default), then exits and takes that
-work with it. Anything a subagent backgrounds dies when that subagent finishes. (This has
-changed between Claude Code versions, so check before relying on it.) So "end the
+work with it. A background command a subagent starts through the Bash tool is killed the
+moment that subagent finishes. (This has changed between Claude Code versions, so check
+before relying on it.) So "end the
 turn and let the background task report back" only works for something that will finish
 inside that window. If work will genuinely outlive the session: launch it detached from your
 own process group, give it a durable way to report its exit (a status file you can read later,

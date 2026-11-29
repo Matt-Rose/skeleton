@@ -14,7 +14,10 @@ and write the verdict. Starting those executors is what this project's tier is f
 **For each order, in turn:**
 
 1. **Pick** the lowest-numbered queued order whose `Requires:` are all done with an accepted
-   verdict (`grep -H '^Status:' work-orders/[0-9]*.md`). If none can run, say why and stop.
+   verdict (`grep -H '^Status:' work-orders/[0-9]*.md`). If a required order has a `Gate:`,
+   that gate must be met too (an owner review that has happened, say). Until it is, leave its
+   dependents queued and carry on with orders that don't depend on it. If none can run, say
+   why and stop.
 2. **Preflight:** the tree is clean, everything is pushed, and `pixi run check` is green. The
    executor starts from what's committed, nothing else.
 3. **Start one executor** with the Agent tool: `subagent_type: executor`, with `model:` set to
@@ -24,11 +27,18 @@ and write the verdict. Starting those executors is what this project's tier is f
    recorded. Run one executor at a time.
 4. **While it runs**, send any correction or extension to that executor with SendMessage,
    and make sure the amendment ends up in the order's Notes. Don't start a second executor to
-   fix the first one's work.
+   fix the first one's work. A message to an executor that has already reported wakes it with
+   its context intact. Its reply doesn't come back as the SendMessage result: it arrives
+   later, as a notification, so wait for that before deciding nothing came back.
 5. **When it reports:**
    - `STOPPED` with a question: if it's about execution, answer it with SendMessage to the
      same executor, which still has its context, and let it carry on. If it's about goals or
      scope, it belongs to the owner: stop and ask them.
+   - `STOPPED` because a job it launched is still running: the order isn't finished, and
+     nothing that needs the job's output starts yet. Wait for the job yourself, with the
+     `Monitor` tool on the status file the report names or one blocking wait with a timeout,
+     not a poll loop. When it has finished, tell the same executor with SendMessage, and it
+     carries on from there.
    - `DONE`: verify before you believe it. Read the diff. Recompute the numbers that matter
      from the raw outputs, not from the report. Run `/code-review` on its commits at the
      default level. Send fixes back to the same executor while it has the context, or write

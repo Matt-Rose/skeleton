@@ -43,6 +43,15 @@ A measurement you can't trust is worse than none — it gives false confidence.
   and often localises *where* its value lives.
 - **Validate any reimplementation against an independent oracle** — term-for-term, or against
   a closed-form case — before relying on it. Don't trust your own code just because it ran.
+- **Show an instrument can move where it will be read.** A check that would give the same
+  reading whatever the truth is measures nothing. Before relying on one, show that it moves
+  across the range of inputs it will actually see, not just at an extreme you built for the
+  purpose. Two cheap ways: an *identity* check (two identical inputs must read as no
+  difference) and a *perturbation* check (a known change of known size must be found, at about
+  that size).
+- **A check that gates a decision starts out report-only.** Until it has been scored against
+  past cases whose right answer you already know, let it report but not block or choose. An
+  untested gate is a guess with authority.
 
 ## 3. Make comparisons trustworthy
 
@@ -52,6 +61,17 @@ A measurement you can't trust is worse than none — it gives false confidence.
 - **Don't let what you optimise be your evidence.** The moment a metric becomes a training or
   selection target it stops being an independent judge. Keep a firewall between what you tune
   against and the held-out things you judge by.
+- **"Only one thing differs" must be true by construction**, not by assertion: the same code
+  path, data and seed, with one switch flipped. Two arms built separately differ in ways
+  nobody listed.
+- **Carry the trivial explanation as an arm.** For any effect you're claiming, name the boring
+  explanation (noise, a bug, a leak, an artefact of the setup) and run the case that would
+  show it if it were true. Let it compete; don't argue it away afterwards.
+- **Fix decision rules before the run, and make them mechanical.** If a result will decide
+  something, write the rule down first, in terms that apply mechanically to the record you'll
+  actually have, so no judgment is left for after you've seen the numbers. Then don't edit
+  it. For a protocol with several stages, fix every stage before the first one runs, and run
+  the cheapest stage that could settle the question first.
 
 ## 4. Localise, don't guess
 
@@ -71,6 +91,13 @@ what remains — and sometimes that it isn't worth fixing.
   inert because Y, reverted"). A written-down failed experiment is an asset; a forgotten one
   gets re-run. Some of a mature project's most valuable lines are the dead ends it has already
   eliminated.
+- **Know which claims are derived and which are measured.** A derived claim follows from the
+  code or the arithmetic; a measured one rests on a result, so cite it. Take most care over
+  claims that *rule an option out*: nothing revisits a closed branch, so a wrong elimination
+  is permanent.
+- **When you fix a method, list every number it produced** and re-check or retract each one
+  where it lives, pointing to the fix. Smoke runs and sanity checks are never evidence; don't
+  cite their numbers.
 - **A measured number lives in exactly one place** — its result doc or log — and everything
   else references it qualitatively rather than re-transcribing the digits. Hand-copying the
   same number into several docs is how they quietly drift out of sync; when the measurement
@@ -101,6 +128,8 @@ bug-free and still rest on a false assumption.
 
 Before building, decide how the project will *prove itself correct* and name that evidence —
 honest experimental design as step one. Calibrate every instrument with negative controls,
-known-good floors, baselines, and a noise estimate before trusting it. Make runs reproducible,
-and keep what you optimise separate from what you judge by. Localise problems by ablation, not
+known-good floors, baselines, and a noise estimate, and show it can move, before trusting it.
+Make runs reproducible, build comparisons that differ in one thing by construction, give the
+boring explanation a fair chance, fix the decision rule before the run, and keep what you
+optimise separate from what you judge by. Localise problems by ablation, not
 guesswork. Write down the *why* and the dead ends. And know when to stop.

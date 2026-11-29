@@ -34,6 +34,8 @@ The owner works remotely and doesn't read diffs, so the commit history is the re
 - The message stands in for the diff. The subject says what changed. The body says why, and
   anything the owner would want to know: a trade-off, an accepted limitation, something left
   for later.
+- Stage files by explicit path, not `git add -A` or `git add .`, so a commit holds only what
+  you meant, and nothing another session left in the tree.
 - Never commit red, and never commit secrets or credentials. Check what you're adding,
   especially in a public repo. Never force-push or rewrite history that has been pushed.
 - Work on the current branch unless this project says otherwise. If a push fails (no remote,
@@ -93,6 +95,17 @@ still-running or already-finished job before starting a new one. To watch a job,
 `Monitor` tool or a single blocking wait with a timeout, not a sleep-and-poll loop: a poll
 loop's cost (and the context it burns) grows with how long you wait.
 
+- Start a long job from a small launcher script in the repo, not with shell idioms (`&`, `$!`,
+  `$(…)`, `nohup … &&` chains). Permission rules can't match those, and a script records
+  exactly what ran.
+- Give every long foreground command an explicit timeout.
+- Run a long measurement from a worktree at the commit being measured
+  (`git worktree add --detach`), so later edits can't leak into it, and record that commit in
+  its output.
+- Save anything expensive to recompute before your session ends.
+- Never end a headless run on a question: nobody is there to answer it. Stop, and say plainly
+  what you need.
+
 ## Multi-agent work costs real money
 
 Subagents, workflows, and multi-agent reviews (`/code-review` at `max` or `ultra`) multiply
@@ -102,6 +115,12 @@ you think one is warranted, recommend it instead: name the exact scope (paths, b
 the question it should answer, and why a single agent isn't enough, and let the owner decide.
 The single-question subagents this project defines in `.claude/agents/` are the exception:
 they run one agent, read-only, and can't start others.
+
+When the owner does approve a multi-agent run, keep it bounded: put an explicit model on every
+agent, say how many agents at which models before launching, and keep the count small (well
+under 20). For an audit, a few auditors (about 4) each capped at a few findings (about 3),
+plus one agent trying to refute them, beats a crowd. Re-verify every finding yourself before
+acting on it.
 
 ## State that survives a stray character
 

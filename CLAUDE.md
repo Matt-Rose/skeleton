@@ -13,8 +13,8 @@ not for editing the skeleton).
 | `test.sh`              | Regression test for the skeleton — run it after any change here. |
 | `STANDING.md`          | Shared operational rules, copied verbatim, synced with `--sync`. |
 | `DESIGN.md`            | Shared design methodology, copied verbatim, synced with `--sync`.|
-| `commands/*.md`        | Shared slash commands (work-order/review/replan), copied to `.claude/commands/`, synced with `--sync`. |
-| `agents/*.md`          | Shared subagents (`reviewer`, `adjudicator`), copied to `.claude/agents/`, synced. |
+| `commands/*.md`        | Shared slash commands (review/replan; phase-plan/run-orders/work-order from tier 2), copied to `.claude/commands/`, synced. |
+| `agents/*.md`          | Shared subagents (`reviewer`; `executor`, `adjudicator` from tier 2), copied to `.claude/agents/`, synced. |
 | `hooks/*.sh`           | Shared hooks (ruff on edit, check before commit, frozen-file guard), copied to `.claude/hooks/`, synced. |
 | `project-settings.json`| Per-project `.claude/settings.json` (allowlist + hook wiring), created once. A new hook must be wired here too. |
 | `probe.sh`             | Opt-in live probes of the Claude Code behaviour the above relies on. Not copied. |
@@ -23,6 +23,7 @@ not for editing the skeleton).
 | `.gitignore`           | Copied verbatim into new projects.                               |
 | `decisions.md.template`| Seeds each project's decision log.                               |
 | `LESSONS.md.template`  | Seeds each project's lessons file (worked examples stay out of DESIGN.md). |
+| `work-order*.md.template` | Tier 2+: the work-order format (`work-orders/TEMPLATE.md`) and queue overview (`00-INDEX.md`). |
 | `scripts/notify_slack.py` | Per-project Slack-webhook notifier, copied once, never synced.|
 
 ## Guiding principle
@@ -47,7 +48,8 @@ the *target* project, free of "copy this verbatim / keep identical across projec
   to `test.sh`'s file lists too. The tier definitions themselves live in `STANDING.md`
   ("Project tiers"), since agents downstream need them. `README.md` has the summary table.
 - **Cost guard is a contract.** Every shipped agent bars `Agent` and `Workflow` and pins a
-  `model:`; no shipped command or agent may start a fan-out on its own initiative. `test.sh`
+  `model:`, and every agent except `executor` is read-only. No shipped command or agent may
+  start a fan-out on its own initiative; `/run-orders` starts one executor at a time. `test.sh`
   enforces the frontmatter. A previous project ran an unguarded multi-agent run that
   burned through a credit allowance in minutes, and that is why this exists.
 - `pyproject.toml.template` mirrors the global Python prefs in `~/.claude/CLAUDE.md`. If those
@@ -78,6 +80,9 @@ control. Re-run after upgrading Claude Code, and update this list if anything ch
 - **A forked command runs at the agent's pinned `model:`**, not the session's. With the session
   on haiku and the agent on sonnet, it reported `claude-sonnet-5-5`. (Croesus had learned
   that an Agent-tool fork ignores model overrides; that's a different mechanism.)
+- **The Agent tool's `model:` override beats an agent's pinned `model:`.** With an agent
+  pinned to sonnet, passing `model: haiku` ran it at haiku, and the control with no override
+  ran at sonnet. `/run-orders` relies on this to run each order at its Grade.
 - **`Monitor` keeps a headless run alive and wakes it on output.** The run stayed up about
   30s and acted on the event. An older CLI (2.1.282) was recorded elsewhere as never waiting
   in print mode, so this behaviour has changed between versions. Re-probe after upgrades.

@@ -115,9 +115,10 @@ The `Project tier:` line in `CLAUDE.md` says how much machinery this project's w
 
 - **Tier 1:** one agent does the work, in one long session if need be, with a cold review
   (`/review-ceremony`) now and then. No work orders.
-- **Tier 2:** a long-arc planner session (Opus or Fable) owns the plan. It writes work orders,
-  hands each to a fresh executor subagent at the model the order names, checks what comes
-  back, and writes the verdict. Code reviews and cold reviews come at regular checkpoints.
+- **Tier 2:** a long-arc planner session (Opus or Fable) owns the plan. It writes work orders
+  (`/phase-plan`), hands each to a fresh `executor` subagent at the model the order names
+  (`/run-orders`), checks what comes back, and writes the verdict. Each order's commits get a
+  `/code-review`, and each phase ends with `/review-ceremony`.
 - **Tier 3:** a vision session (Fable) owns the goals and designs phases. Each phase goes to a
   phase planner (Opus) that runs it as a tier-2 project. Each phase ends with a cold review
   and, if that calls for one, a re-plan.

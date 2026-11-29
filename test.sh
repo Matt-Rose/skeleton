@@ -58,14 +58,20 @@ ghcalls() { grep -c -- "$1" "$ghlog" || true; }
 echo "== files, substitution, git =="
 dest="$work/skeltest"
 "$boot" --tier 2 "$dest" >/dev/null
-agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)
+agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md .claude/agents/executor.md)
+readonly_agents=(.claude/agents/reviewer.md .claude/agents/adjudicator.md)
 hooks=(.claude/hooks/ruff-on-edit.sh .claude/hooks/check-before-commit.sh
        .claude/hooks/frozen-guard.sh)
 commands=(.claude/commands/work-order.md .claude/commands/review-ceremony.md
-          .claude/commands/replan.md)
+          .claude/commands/replan.md .claude/commands/phase-plan.md
+          .claude/commands/run-orders.md)
+tier2_only=(.claude/commands/work-order.md .claude/commands/phase-plan.md
+            .claude/commands/run-orders.md .claude/agents/executor.md
+            .claude/agents/adjudicator.md work-orders/00-INDEX.md work-orders/TEMPLATE.md)
 for f in CLAUDE.md STANDING.md DESIGN.md decisions.md LESSONS.md pyproject.toml .gitignore \
          "${commands[@]}" "${agents[@]}" "${hooks[@]}" \
-         .claude/settings.json scripts/notify_slack.py; do
+         .claude/settings.json scripts/notify_slack.py work-orders/00-INDEX.md \
+         work-orders/TEMPLATE.md; do
   assert_file "created $f" "$dest/$f"
 done
 for h in "${hooks[@]}"; do
@@ -119,7 +125,7 @@ before="$(hashtree "$dest")"
 out="$("$boot" "$dest" 2>&1)"
 after="$(hashtree "$dest")"
 assert_eq     "contents unchanged" "$after" "$before"
-assert_eq     "skip count 17"      "$(grep -c 'skip (exists)' <<<"$out")" "17"
+assert_eq     "skip count 22"      "$(grep -c 'skip (exists)' <<<"$out")" "22"
 assert_grep   "git guard fires"    'already a git repo' <(printf '%s' "$out")
 assert_eq     "still one commit"   "$(git -C "$dest" rev-list --count HEAD)" "1"
 assert_eq     "re-run: no gh repo create" "$(ghcalls "repo create $account/skeltest")" "$([[ -n "$account" ]] && echo 1 || echo 0)"
@@ -132,7 +138,7 @@ for f in .claude/commands/review-ceremony.md .claude/commands/replan.md \
          .claude/agents/reviewer.md LESSONS.md; do
   assert_file "tier 1 has $f" "$dest2/$f"
 done
-for f in .claude/commands/work-order.md .claude/agents/adjudicator.md; do
+for f in "${tier2_only[@]}"; do
   [[ -e "$dest2/$f" ]] && fail "tier 1 lacks $f" || pass "tier 1 lacks $f"
 done
 assert_grep "tier 1 recorded" '^Project tier: 1$' "$dest2/CLAUDE.md"
@@ -167,7 +173,7 @@ assert_eq   "sync leaves CLAUDE.md alone" "$(cat "$old/CLAUDE.md")" "# old"
 echo "== --sync scope =="
 # Per-project files must survive --sync; only the shared docs/commands are refreshed.
 per_project=(CLAUDE.md decisions.md LESSONS.md pyproject.toml .gitignore .claude/settings.json
-             scripts/notify_slack.py)
+             scripts/notify_slack.py work-orders/00-INDEX.md work-orders/TEMPLATE.md)
 keep_before="$(for f in "${per_project[@]}"; do shasum "$dest/$f"; done)"
 printf '\nlocal edit\n' >>"$dest/STANDING.md"          # prove --sync overwrites it back
 printf '\nlocal edit\n' >>"$dest/.claude/commands/work-order.md"
@@ -193,7 +199,8 @@ assert_nogrep "CLAUDE lacks 'skeleton'" "skeleton" "$dest/CLAUDE.md"
 assert_nogrep "LESSONS lacks 'skeleton'" "skeleton" "$dest/LESSONS.md"
 assert_nogrep "decisions lacks 'skeleton'" "skeleton" "$dest/decisions.md"
 assert_nogrep "CLAUDE lacks 'Starter'"  "Starter"  "$dest/CLAUDE.md"
-for f in "${commands[@]}" "${agents[@]}" "${hooks[@]}"; do
+for f in "${commands[@]}" "${agents[@]}" "${hooks[@]}" work-orders/00-INDEX.md \
+         work-orders/TEMPLATE.md; do
   assert_nogrep "$f lacks 'skeleton'" "skeleton" "$dest/$f"
 done
 
@@ -241,8 +248,23 @@ assert_grep "review-ceremony forks into reviewer" '^agent: reviewer$' "$dest/.cl
 for f in "${agents[@]}"; do
   lists_tool disallowedTools Agent    "$dest/$f" && pass "$f bars Agent" || fail "$f bars Agent"
   lists_tool disallowedTools Workflow "$dest/$f" && pass "$f bars Workflow" || fail "$f bars Workflow"
-  lists_tool disallowedTools Edit     "$dest/$f" && pass "$f bars Edit" || fail "$f bars Edit"
   assert_grep "$f pins a model"  '^model: [a-z]'                    "$dest/$f"
+done
+# Reviewers and adjudicators are read-only; only the executor edits.
+for f in "${readonly_agents[@]}"; do
+  lists_tool disallowedTools Edit     "$dest/$f" && pass "$f bars Edit" || fail "$f bars Edit"
+  lists_tool disallowedTools Write    "$dest/$f" && pass "$f bars Write" || fail "$f bars Write"
+done
+# Every agent a shipped file tells someone to start must exist.
+for f in "${commands[@]}" "${agents[@]}"; do
+  for a in $(grep -oE 'subagent_type: [a-z-]+' "$dest/$f" | sed 's/.*: //' | sort -u); do
+    assert_file "$f starts agent '$a', which exists" "$dest/.claude/agents/$a.md"
+  done
+done
+# The planner greps Status lines; the template's must match what it greps for.
+assert_grep "order template has a Status line" '^Status: queued$' "$dest/work-orders/TEMPLATE.md"
+for h in Grade Size Requires Gate; do
+  assert_grep "order template has a $h line" "^$h: " "$dest/work-orders/TEMPLATE.md"
 done
 
 echo "== no leaked identifying info (whole tree, so new files can't slip past this) =="

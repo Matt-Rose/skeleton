@@ -10,8 +10,8 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `CLAUDE.md.template`     | `CLAUDE.md`           | **Per-project**      | Auto-loaded every turn                      |
 | `STANDING.md`            | `STANDING.md`         | **Shared, verbatim** | Auto-loaded via `@STANDING.md` in CLAUDE.md |
 | `DESIGN.md`              | `DESIGN.md`           | **Shared, verbatim** | On demand — read before planning            |
-| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/review-ceremony`, `/replan`; `/work-order` from tier 2) |
-| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it); `adjudicator` (work-order escalations, tier 2+) |
+| `commands/*.md`          | `.claude/commands/*.md` | **Shared, verbatim** | Slash commands (`/review-ceremony`, `/replan`; from tier 2, `/phase-plan`, `/run-orders`, `/work-order`) |
+| `agents/*.md`            | `.claude/agents/*.md` | **Shared, verbatim** | Subagents: `reviewer` (the ceremonies fork into it); from tier 2, `executor` (runs one work order) and `adjudicator` (escalations) |
 | `hooks/ruff-on-edit.sh`  | `.claude/hooks/ruff-on-edit.sh` | **Shared, verbatim** | PostToolUse hook: ruff-format each edited `.py`, feed lint errors back |
 | `hooks/check-before-commit.sh` | `.claude/hooks/…` | **Shared, verbatim** | PreToolUse hook: `pixi run check` before any `git commit`; red blocks it |
 | `hooks/frozen-guard.sh`  | `.claude/hooks/…`     | **Shared, verbatim** | PreToolUse hook: the edit tools refuse files with a `FROZEN:` line near the top |
@@ -20,6 +20,7 @@ consistent, self-contained guidance — without bloating the always-loaded conte
 | `.gitignore`             | `.gitignore`          | **Per-project**      | Python/pixi ignores                         |
 | `decisions.md.template`  | `decisions.md`        | **Per-project**      | Seeds the decision log `DESIGN.md` argues for |
 | `LESSONS.md.template`    | `LESSONS.md`          | **Per-project**      | The project's own worked lessons, so `DESIGN.md` can stay general and synced |
+| `work-order.md.template`, `work-orders-index.md.template` | `work-orders/TEMPLATE.md`, `work-orders/00-INDEX.md` | **Per-project** (tier 2+) | The order format the planner greps, and the queue's overview |
 | `scripts/notify_slack.py`| `scripts/notify_slack.py` | **Per-project**  | Standalone Slack-webhook notifier, for long-running jobs |
 
 The split mirrors how the harness loads context: only `CLAUDE.md` is auto-injected, so it
@@ -43,9 +44,11 @@ costs a little and is opt-in. Run it after a Claude Code upgrade.
 
 ## Cost guard
 
-The review ceremonies run in one read-only `reviewer` subagent, never a fan-out. Both
-shipped agents list `Agent` and `Workflow` in `disallowedTools` (so they can't start more
-agents) and pin their `model:`. `STANDING.md` tells the main session not to start workflows
+The review ceremonies run in one read-only `reviewer` subagent, never a fan-out. Every
+shipped agent lists `Agent` and `Workflow` in `disallowedTools` (so it can't start more
+agents) and pins its `model:`; all but the `executor` are read-only too. At tier 2 and 3,
+`/run-orders` starts one executor at a time, at the order's Grade, which is the tier's plan
+rather than a fan-out; `STANDING.md`'s cost rule says so explicitly. `STANDING.md` tells the main session not to start workflows
 or `/code-review max`/`ultra` unless the owner asked in the current task, and to recommend
 one with a named scope instead. `test.sh` asserts the frontmatter half of this, so it can't
 quietly regress.
@@ -58,7 +61,7 @@ live in `STANDING.md` ("Project tiers"), so agents downstream read them; in shor
 | Tier | Shape | Gets, on top of the tier below |
 |------|-------|--------------------------------|
 | 1 | One agent does it all; a cold review now and then | `STANDING`/`DESIGN`/`LESSONS`/`decisions`, `/review-ceremony`, `/replan`, `reviewer`, hooks |
-| 2 | A long-arc planner hands work orders to fresh executor subagents | `/work-order`, `adjudicator` |
+| 2 | A long-arc planner hands work orders to fresh executor subagents | `/phase-plan`, `/run-orders`, `/work-order`, `executor`, `adjudicator`, `work-orders/` |
 | 3 | A vision session designs phases; each phase runs as a tier-2 project | (same as tier 2 for now) |
 
 The tier is recorded as a `Project tier: N` line in the project's `CLAUDE.md`, which is

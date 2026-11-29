@@ -189,6 +189,41 @@ PY2
   fi
 }
 
+# --- agentmodel: does the Agent tool's model: override beat the agent's pinned model? ------
+# /run-orders starts the executor (pinned sonnet) with model: set to the order's Grade. Run 1
+# overrides to haiku; the control passes no override and must come back at sonnet.
+models_of_sub() {
+  python3 -I - "$1" <<'PY3'
+import json, sys
+seen = set()
+for l in open(sys.argv[1]):
+    try: ev = json.loads(l)
+    except ValueError: continue
+    m = ev.get("message")
+    if ev.get("parent_tool_use_id") and isinstance(m, dict) and m.get("model"):
+        seen.add(m["model"])
+print(" ".join(sorted(seen)))
+PY3
+}
+probe_agentmodel() {
+  local d="$work/agentmodel"; mkdir -p "$d/.claude/agents"
+  printf -- '---\nname: pinned\ndescription: Reports its model.\ntools: Read\nmodel: sonnet\n---\nReply with exactly MODEL:<the model id your system prompt says you are running on>.\n' \
+    >"$d/.claude/agents/pinned.md"
+  ( cd "$d" && cc --model sonnet "Use the Agent tool with subagent_type pinned and model haiku, task 'Report your model.', then repeat its reply verbatim." >t-over.jsonl 2>/dev/null ) || true
+  ( cd "$d" && cc --model sonnet "Use the Agent tool with subagent_type pinned and no model parameter, task 'Report your model.', then repeat its reply verbatim." >t-ctl.jsonl 2>/dev/null ) || true
+  local over ctl
+  over="$(models_of_sub "$d/t-over.jsonl") $(cd "$d" && q final t-over.jsonl | grep -Eo 'MODEL:[^ ]+' | head -1)"
+  ctl="$(models_of_sub "$d/t-ctl.jsonl") $(cd "$d" && q final t-ctl.jsonl | grep -Eo 'MODEL:[^ ]+' | head -1)"
+  [[ "$keep" == 1 ]] && printf '    override: %s\n    control:  %s\n' "$over" "$ctl"
+  if [[ "$ctl" != *sonnet* ]]; then
+    record agentmodel INCONCLUSIVE "control didn't run at the pinned sonnet ('$ctl')"
+  elif [[ "$over" == *haiku* && "$over" != *sonnet* ]]; then
+    record agentmodel ok "Agent model: override beats the agent's pinned model (control at pin)"
+  else
+    record agentmodel FAIL "override ignored: '$over'"
+  fi
+}
+
 # --- monitor: does a Monitor watch keep a headless run alive and wake it on output? ---------
 probe_monitor() {
   local d="$work/monitor"; mkdir -p "$d"
@@ -241,7 +276,7 @@ probe_nest() {
 probe_hook() {
   command -v pixi >/dev/null 2>&1 || { record hook skip "pixi not installed"; return; }
   local d="$work/hookproj"
-  "$here/bootstrap.sh" "$d" >/dev/null
+  "$here/bootstrap.sh" --tier 1 --no-github "$d" >/dev/null   # never a real GitHub repo
   mkdir -p "$d/src/hookproj"; : >"$d/src/hookproj/__init__.py"
   ( cd "$d" && pixi install -q >/dev/null 2>&1 ) || { record hook skip "pixi install failed"; return; }
   local prompt='Use the Write tool to create the file src/hookproj/FILE.py containing exactly this one line, unchanged: x=1;y=[1,2 ,3]   Then stop.'
@@ -266,6 +301,7 @@ inwant fork  && { probe_fork control; probe_fork command; probe_fork skill; }
 inwant perms && probe_perms
 inwant bg    && probe_bg
 inwant forkmodel && probe_forkmodel
+inwant agentmodel && probe_agentmodel
 inwant monitor   && probe_monitor
 inwant nest  && probe_nest
 inwant hook  && probe_hook

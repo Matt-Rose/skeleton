@@ -97,6 +97,9 @@ shared_files=(
   "1:hooks/check-before-commit.sh:.claude/hooks/check-before-commit.sh"
   "1:hooks/frozen-guard.sh:.claude/hooks/frozen-guard.sh"
   "2:commands/work-order.md:.claude/commands/work-order.md"
+  "2:commands/phase-plan.md:.claude/commands/phase-plan.md"
+  "2:commands/run-orders.md:.claude/commands/run-orders.md"
+  "2:agents/executor.md:.claude/agents/executor.md"
   "2:agents/adjudicator.md:.claude/agents/adjudicator.md"
 )
 for entry in "${shared_files[@]}"; do
@@ -137,6 +140,8 @@ per_project 1 sync   decisions.md            cat "$src/decisions.md.template"
 per_project 1 sync   LESSONS.md              cat "$src/LESSONS.md.template"
 per_project 1 sync   .claude/settings.json   cat "$src/project-settings.json"
 per_project 1 nosync scripts/notify_slack.py cat "$src/scripts/notify_slack.py"
+per_project 2 sync   work-orders/00-INDEX.md cat "$src/work-orders-index.md.template"
+per_project 2 sync   work-orders/TEMPLATE.md cat "$src/work-order.md.template"
 
 if $sync; then
   # settings.json is per-project, so a newer hook can't be wired in for you. Say so.

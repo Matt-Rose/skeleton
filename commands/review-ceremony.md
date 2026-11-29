@@ -15,7 +15,7 @@ agreement — be willing to conclude a headline claim is mistaken.
 Optional focus: $ARGUMENTS (still restate every load-bearing assumption; just weight the
 attack toward this).
 
-If this ceremony specifies a model tier, state the model you're actually running on — read
+If this ceremony specifies a model, state the model you're actually running on — read
 from the environment, never inferred — before proceeding.
 
 **Orient from the artifacts alone.** You are running without the conversation that asked

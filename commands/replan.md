@@ -14,7 +14,7 @@ Trigger/context if given: $ARGUMENTS
 You are re-planning against the project's actual goals, not defending the existing plan. The
 plan is the hypothesis under test.
 
-If this ceremony specifies a model tier, state the model you're actually running on — read
+If this ceremony specifies a model, state the model you're actually running on — read
 from the environment, never inferred — before proceeding.
 
 **Orient first** (you're running without the conversation that asked for this, so the files

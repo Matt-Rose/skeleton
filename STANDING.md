@@ -50,8 +50,9 @@ The owner works remotely and doesn't read diffs, so the commit history is the re
 `/review-ceremony`, `/replan` and `/phase-close` run in a read-only reviewer that can't write
 files. When one reports back:
 
-- Save the report unchanged as `reviews/<YYYY-MM-DD>-<review|replan|phase-close>-<scope>.md`. The newest
-  one of each kind is what the next review means by "since last time", so don't skip this.
+- Save the report unchanged as
+  `reviews/<YYYY-MM-DD>-<review|replan|phase-close>-<scope>.md`. The newest one of each kind
+  is what the next review means by "since last time", so don't skip this.
 - Apply its outcomes. Write each accept-and-note caveat where the report says. Turn each
   fix-now finding into work now: the next change, or a work order where this project uses
   them. Then add an `## Outcomes applied` section to the saved report saying what you did,
@@ -79,8 +80,8 @@ Keep fast unit tests (no external state) separate from slower integration tests.
 
 When a design question comes up mid-task that the current instructions didn't settle: if it's
 a bounded, in-scope call, make it and note the deviation — or, for a genuinely hard one,
-delegate that single question to a fresh subagent and adopt its answer or record a reasoned
-override. Only stop and ask when the goal or scope itself is in doubt; that's a different kind
+hand that single question to the `adjudicator` subagent, if this project has one, and adopt
+its answer or record a reasoned override. Only stop and ask when the goal or scope itself is in doubt; that's a different kind
 of question, and guessing at it is worse than asking.
 
 ## Long-running / background work
@@ -136,10 +137,10 @@ project's owner asked for it in the current task, or a file the task points at s
 you think one is warranted, recommend it instead: name the exact scope (paths, branch, PR),
 the question it should answer, and why a single agent isn't enough, and let the owner decide.
 The single-question subagents this project defines in `.claude/agents/` are the exception:
-they run one agent, read-only, and can't start others. So, at tier 2 and 3, are the executor
-and reviewer subagents a planner starts to run work orders: they are the plan, not a fan-out.
-They run one at a time (an executor, with at most a reviewer alongside), each at the model its
-order or its definition names.
+they run one agent, read-only, and can't start others. So are the executor and reviewer
+subagents that a tier-2 or tier-3 planner starts to run work orders: they are the plan, not
+a fan-out. They run one at a time (an executor, with at most a reviewer alongside), each at
+the model its order or its definition names.
 
 When the owner does approve a multi-agent run, keep it bounded: put an explicit model on every
 agent, say how many agents at which models before launching, and keep the count small (well
@@ -155,10 +156,11 @@ nothing tells you). If more than one thing needs to read a piece of state, store
 small, schema-checked file per item, and generate any human-readable view from that — never
 the other way round.
 
-## Know your own tier
+## Know your own model
 
 If a task specifies which model should run it, state the model you're actually running on —
 read from the environment, never inferred — before proceeding. A silently downgraded (or
 upgraded) session is a process bug, not a detail; surface a mismatch immediately rather than
-continuing on the wrong model. Subagents in `.claude/agents/` pin their tier in their
-`model:` field, so work routed through one runs at that tier whatever the session is on.
+continuing on the wrong model. Subagents in `.claude/agents/` pin a model in their `model:`
+field, so work routed through one runs at that model whatever the session is on, unless
+whoever starts it names another (as `/run-orders` does with an order's Grade).

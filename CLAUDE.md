@@ -104,13 +104,17 @@ control. Re-run after upgrading Claude Code, and update this list if anything ch
   interactively and accepted the trust prompt, not in a headless run on a fresh clone.
   Pitfalls when probing this: `echo` is allowed whatever the rules say (read-only), and
   `touch` hits a separate file-write path check first. The probe uses stub executables.
+- **The two PreToolUse hooks block what they should** (probed 2026-11-29). With a failing
+  test, `git commit` was refused and no commit landed; with it green, the same commit went
+  through. An Edit to a file with a `FROZEN:` line was refused while the same Edit to an
+  unmarked file landed. Asked to edit the frozen file *before* the control, haiku stopped
+  at the refusal, as the guard's message says, so the probe does the control first. Pitfall:
+  `--allowedTools` takes several values and swallows a following prompt; use
+  `--allowedTools=A,B`.
 - **The project PostToolUse hook fires on Write** and reformats the file (it did so even in
   that untrusted folder, headless). `test.sh` drives the script directly; `probe.sh` checks
   the wiring.
 
-Not probed, taken from the docs: a PreToolUse hook that exits 2 blocks the tool call and
-shows its stderr to Claude (`test.sh` checks the two PreToolUse scripts exit 2 when they
-should, not that Claude Code then blocks).
 Not probed, taken from the docs: `background: false` is needed so a forked command returns
 its result to the caller (forked skills default to background). `/code-review ultra` runs
 in the cloud, is billed per review, and has a launch dialog showing the estimate. Claude

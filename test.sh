@@ -255,6 +255,25 @@ for f in "${commands[@]}" "${agents[@]}" "${hooks[@]}" STANDING.md DESIGN.md LES
   head -n 5 "$dest/$f" | grep -q 'FROZEN:' && fail "$f isn't frozen by accident" || pass "$f isn't frozen by accident"
 done
 
+echo "== check-before-commit without a check task =="
+# A project with a pixi env but no `check` task must not have every commit blocked.
+# Stub pixi (lists tasks without check; `run` would fail) and a fake env python.
+nochk="$work/no-check"; mkdir -p "$nochk/.pixi/envs/default/bin" "$work/stubpixi"
+# (a wrapper, not a symlink: macOS's /usr/bin/python3 shim dispatches on its own name)
+printf '#!/bin/sh\nexec python3 "$@"\n' >"$nochk/.pixi/envs/default/bin/python"
+chmod +x "$nochk/.pixi/envs/default/bin/python"
+printf '#!/usr/bin/env bash\n[[ "$1 $2" == "task list" ]] && { echo "Task Description"; echo "lint"; echo "test"; exit 0; }\nexit 1\n' \
+  >"$work/stubpixi/pixi"; chmod +x "$work/stubpixi/pixi"
+rc=0; PATH="$work/stubpixi:$PATH" CLAUDE_PROJECT_DIR="$nochk" "$dest/.claude/hooks/check-before-commit.sh" \
+  <<<'{"tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' 2>/dev/null || rc=$?
+assert_eq "check hook: no check task -> commit allowed" "$rc" "0"
+# Control: same stub, but it lists check and `run check` fails -> blocked.
+printf '#!/usr/bin/env bash\n[[ "$1 $2" == "task list" ]] && { echo "Task Description"; echo "check"; exit 0; }\necho boom; exit 1\n' \
+  >"$work/stubpixi/pixi"
+rc=0; PATH="$work/stubpixi:$PATH" CLAUDE_PROJECT_DIR="$nochk" "$dest/.claude/hooks/check-before-commit.sh" \
+  <<<'{"tool_name":"Bash","tool_input":{"command":"git commit -m x"}}' 2>/dev/null || rc=$?
+assert_eq "check hook: control with a failing check task blocks" "$rc" "2"
+
 echo "== frozen-file guard =="
 guard="$dest/.claude/hooks/frozen-guard.sh"
 gev() { printf '{"tool_name":"%s","tool_input":{"%s":"%s"}}' "$1" "$2" "$3"; }

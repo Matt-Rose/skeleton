@@ -5,7 +5,8 @@
 #
 # A PreToolUse hook runs before the command does, so it sees the tree as it was *before* that
 # Bash call. Make edits and the commit in separate calls, or the check won't see the edits.
-# Silent no-op (exit 0) when the pixi env isn't installed or the command isn't a commit.
+# Silent no-op (exit 0) when the pixi env isn't installed, the project defines no `check`
+# task, or the command isn't a commit.
 #
 set -uo pipefail
 
@@ -21,6 +22,7 @@ print("yes" if re.search(r"(^|[\s;&|(])git(\s+-[cC]\s*\S+)*\s+commit\b", cmd) el
 [[ "$is_commit" == yes ]] || exit 0
 
 cd "$root" || exit 0
+pixi task list 2>/dev/null | awk '{ print $1 }' | grep -qx check || exit 0
 if ! out="$(pixi run check 2>&1)"; then
   printf 'Commit blocked: `pixi run check` failed. Fix it, then commit again.\n%s\n' \
     "$(tail -n 40 <<<"$out")" >&2
